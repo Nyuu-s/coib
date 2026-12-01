@@ -6,7 +6,6 @@
  *
  */
 
-#include <sys/types.h>
 #define PROJECT_ROOT "/home/nyuu/Documents/git/coib/"
 // TODO MOVE TO HEADER FILE////////////////////
 #ifndef PROJECT_ROOT
@@ -27,21 +26,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
 #define SUBSTR_SCRATCH_SIZE 2048
 #define CFLAGS "-Wall -g -O2"
 
-
-// temp: set both to 0 to use default path
-#define MANIFEST_FLAG 0
-#define DB_FLAG 0
-
 #define ARR_SIZE(array) ((sizeof(array))/(sizeof(array[0])))
-#define DEBUG_STR_ARRAY(array) do { \
-for(int i = 0; i < ARR_SIZE(array); i++) printf("%d/%d: %s\n", i+1,ARR_SIZE(array), array[i]);\
-} while(0);
 
 #define CMD_APPEND(cmd, elem, ...) do { \
     char *arr[] = { elem, __VA_ARGS__ }; \
@@ -50,7 +42,6 @@ for(int i = 0; i < ARR_SIZE(array); i++) printf("%d/%d: %s\n", i+1,ARR_SIZE(arra
 
 #define ALIGN_UP_U8(p,alignment)  (uint8_t*) (((uintptr_t)(p) + ((alignment)-1)) & ~((alignment)-1));
 #define ALIGN8(p) ALIGN_UP_U8(p,8)
-#define ALIGN16(p) ALIGN_UP_U8(p,16)
 
 
 typedef unsigned short uint16; 
@@ -72,10 +63,7 @@ typedef struct {
 
 
 void arena_init(Arena* arena, size_t cap){
-  if(arena == NULL)
-  {
-    if(arena == NULL) return;
-  }
+  if(arena == NULL) return;
   if(cap <= 0) return;
   
   arena->base = (uint8_t*) malloc(cap * sizeof(*arena->base));
@@ -160,17 +148,6 @@ void cmd_split_and_append(Command* cmd, char** elements, size_t n)
    }
 }
 
-
-typedef struct SizedString {
-  char* value;
-  size_t length;
-}SizedString;
-
-typedef struct SourceDir  {
-  SizedString path;
-  SizedString ext;
-}SourceDir;
-
 int cmd_run(Command* cmd){
 
   pid_t pid = fork();
@@ -199,16 +176,8 @@ int cmd_run(Command* cmd){
 int check_need_rebuild(const char* binary_path, const char* inputs[], size_t inputs_size){
     char path_buf[1024];
     snprintf(path_buf, strlen(PROJECT_ROOT)+1, "%s", PROJECT_ROOT);
-    if(MANIFEST_FLAG){
-      return 0;
-      // track files using, a manifest of timestamps/hashed content
-    }
-    if(DB_FLAG){
-      return 0;
-      // embed sqllite and use a local db to store inputs metadata and builds metadata, used when more complex build required with incremental or conditionals builds 
-    }
-    
-    // default, just check mtime and file size
+
+    // check mtime only
     strcat(path_buf, binary_path);
     printf("%s\n", path_buf);
     struct stat filestat;
@@ -245,16 +214,6 @@ typedef struct {
   size_t capacity;
 }Targets;
 
-
-#define CREATE_SELF_TARGET(arena, binary) \
-  do {\
-   const char* sources[] = {\
-    __FILE__,\
-    COIB_HEADER,\
-  };\
-  Target* self = INIT_TARGET((arena), ARR_SIZE(sources), (binary), 1);\
-  } while(0);
-
 Target* init_target(Arena* arena, const char** sources, size_t source_count, size_t command_capacity, const char* binary_path){
   Target* t = (Target*) arena_alloc(arena, sizeof(Target));
   t->command_count = 0;
@@ -273,25 +232,8 @@ Command* target_new_command_trigger(Target* target){
     return NULL; }
   return &target->commands[target->command_count++];
 }
-#define CHECK_SELF_REBUILD(binary) \
-  do {\
-    if(check_need_rebuild((binary),(const char*[]){__FILE__, COIB_HEADER}, 2)){\
-      Command c = {0};\
-      CMD_APPEND(&c,"gcc");\
-      CMD_APPEND(&c,CFLAGS);\
-      CMD_APPEND(&c, __FILE__);\
-      CMD_APPEND(&c,(binary));\
-      cmd_run(&c);\
-  }\
-  }while(0);
 
 int main(int argc, char* argv[]){
-
-  // CHECK_SELF_REBUILD(argv[0]);
- 
-
-  if(1){
-    //METHOD 1
   Targets targets = {0};
 
   Arena arena;
@@ -314,9 +256,8 @@ int main(int argc, char* argv[]){
   CMD_APPEND(cmd2, "gcc");
   CMD_APPEND(cmd2, CFLAGS);
   CMD_APPEND(cmd2, "hello.c");
-  CMD_APPEND(cmd2, "-o hello");  
-  // CHECK_TARGETS_REBUILD(&targets);
-  
+  CMD_APPEND(cmd2, "-o hello");
+
   for (int i=0;i<targets.size; ++i) {
     Target* t = targets.items[i];
     if(check_need_rebuild(t->output,t->inputs , t->input_count)){
@@ -330,23 +271,5 @@ int main(int argc, char* argv[]){
   CMD_APPEND(&cmd, "./hello");
   cmd_run(&cmd);
 
-
-  } else {
-    //METHOD 2
-    Command cmd = {0};
-    CMD_APPEND(&cmd, "gcc");
-    CMD_APPEND(&cmd, CFLAGS);
-    CMD_APPEND(&cmd, "coib.c");
-    CMD_APPEND(&cmd, "-o coib_test3");
-  
-    cmd_run(&cmd); // runs an clear cmd;
-                 
-    CMD_APPEND(&cmd, "gcc");
-    CMD_APPEND(&cmd, CFLAGS);
-    CMD_APPEND(&cmd, "coib.c");
-    CMD_APPEND(&cmd, "-o coib_test4");
-  
-    cmd_run(&cmd);
-  }
-    return 0;
+  return 0;
 }
