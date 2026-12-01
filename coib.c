@@ -3,18 +3,12 @@
 #define COIB_IMPLEMENTATION
 #include "coib.h"
 
-int main(void) {};
+int main(int argc, char **argv) {
+    coib_begin(argc, argv);
+    ...
+}
 
-#include <stdarg.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
+
 
 // #define SUBSTR_SCRATCH_SIZE 2048
 // #define CFLAGS "-Wall -g -O2"

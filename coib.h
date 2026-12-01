@@ -19,21 +19,19 @@ void coib__begin(int argc, char **argv, const char *script_path);
 
 #endif /* COIB_H_ */
 
-#ifdef COIB_IMPLEMENTATION
 
-#  ifndef COIB_SELF_REBUILD_DEPS
-#    error "Define COIB_SELF_REBUILD_DEPS before including coib.h"
-#  endif
-static const char *coib__deps[] = { __FILE__, COIB_SELF_REBUILD_DEPS };
+#if defined(COIB_LAUNCHER) && !defined(COIB_LAUNCHER_DONE_)
+#define COIB_LAUNCHER_DONE_
 
-int coib__mtime(path, &out);
-int coib__run(argv);.
-int coib__mkdir(path);
-int oib__setenv(name, value);
+int main(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    /* Part 1 — start here */
+    return 1;
+}
 
+#endif /* COIB_LAUNCHER */
 
-
-#endif
 
 
 
