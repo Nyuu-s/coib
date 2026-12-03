@@ -12,6 +12,7 @@
 
 #define COIB_DIR             ".coib"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
+#define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL
 
 //exit code to tell the launcher that user script need to be rebuilt before trying again
 #define COIB_EXIT_REBUILD    77
@@ -74,7 +75,7 @@ int coib__file_exists(char* path){
   return access(path, F_OK) == 0 ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
 
-int coib__generate_launcher() {
+int coib__generate_launcher(char* inital_binary_name) {
   printf("generating launcher...\n");
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
@@ -83,33 +84,52 @@ int coib__generate_launcher() {
   char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
   int size = snprintf(buf, sizeof(buf), content, __FILE__);
   printf("buf:%s\n", buf);
-  return coib__write_file(COIB_LAUNCHER_SRC, buf);
+  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
+  if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
 }
 
 void coib_init(char** argv, int argc){
   
+  if(argc <= 0) return;
+  
   //check if launcher exists
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
-      int rc = coib__generate_launcher();
+      int rc = coib__generate_launcher(argv[0]);
       if(rc != COIB_PRC_OK) return;
       // printf("argc: %d\n", argc);
-      if(argc <= 0) return;
       COIB_RUN(argv[0], COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
-  printf("WARNING: Build hasn't been launched by %s, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher %s to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
+  printf("WARNING: Build hasn't been launched by <%s>, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher <%s> to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
 
 
 
 }
 
 #endif
-// #define COIB_LAUNCHER
+#define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
-int main(void){
-  printf("Starting launcher!\n");
+int coib__remove_inital_bootstrap(){
+  if(coib__file_exists(COIB_INITIAL_BOOSTRAP_LOCATION) != COIB_PRC_OK) return COIB_PRC_OK; // nothing to delete
 
+  char buf[2048];
+  if(coib__read_file(COIB_INITIAL_BOOSTRAP_LOCATION, &buf) != COIB_PRC_OK ) return COIB_PRC_ERROR;
+  if(coib_remove_file(buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
+  return coib_remove_file(COIB_INITIAL_BOOSTRAP_LOCATION);
+}
+
+int main(int agrc, char** argv){
+  printf("Starting launcher!\n");
+  //remove inital bootstraped binary
+  if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
+    printf("WARNING: Failed to remove inital bootstraped binary. skipping...");
+  }
+
+  //try to run user_script
+  // if error code 77 rebuild user_script before and retry running it
+  // if any other error code print associated message and quit
+  // else print sucess and quit
 }
 
 
