@@ -15,39 +15,92 @@
 
 //exit code to tell the launcher that user script need to be rebuilt before trying again
 #define COIB_EXIT_REBUILD    77
+#include <unistd.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <errno.h>
 
+void coib_init(void);
 
+void coib__generate_launcher();
+int coib__file_exists(char* path);
+int coib__mkdir(char* path);
 #endif /* COIB_H_ */
 
 
+#ifdef COIB_IMPLEMENTATION
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    //
-
-
-
-    return 1;
+int coib__mkdir(char* path){
+    if (mkdir(path, 0755) == 0 || errno == EEXIST) return 0;
+    perror(path);
+    return -1;
 }
 
-#endif /* COIB_LAUNCHER */
+int coib__write_file(char* path, char* text){
+    printf("attempt to create launcher with %s\n", path);
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); return -1; }
+    int ok = fputs(text, f) >= 0;
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) perror(path);
+    return ok ? 0 : -1;
+}
+int coib__file_exists(char* path){
+
+  printf("Checking file exists %s \n", path);
+  return access(path, F_OK) == 0;
+}
+
+void coib__generate_launcher() {
+  printf("generating launcher...\n");
+  
+  if(coib__mkdir(COIB_DIR) != 0) return;
+
+  char buf[2048];
+  char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
+  int size = snprintf(buf, sizeof(buf), content, __FILE__);
+  buf[size] = '\0';
+  printf("buf:%s\n", buf);
+  int a = coib__write_file(COIB_LAUNCHER_SRC, buf);
+  return;
+}
+
+void coib_init(){
+  
+  //check if launcher exists
+  if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
+      coib__generate_launcher();
+      return;
+  }
+
+
+
+}
+
+#endif
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
