@@ -27,7 +27,11 @@ int coib__file_exists(char* path);
 int coib__mkdir(char* path);
 #endif /* COIB_H_ */
 
+#define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
+
+#define COIB_PRC_OK 1
+#define COIB_PRC_ERROR 0
 
 #define COIB_RUN(bin, ...) do { \
   char* arr[] = {__VA_ARGS__, NULL};\
@@ -50,37 +54,36 @@ int coib__run(char* bin, char* arr[]) {
 }
 
 int coib__mkdir(char* path){
-    if (mkdir(path, 0755) == 0 || errno == EEXIST) return 0;
+    if (mkdir(path, 0755) == 0 || errno == EEXIST) return COIB_PRC_OK;
     perror(path);
-    return -1;
+    return COIB_PRC_ERROR;
 }
 
 int coib__write_file(char* path, char* text){
     printf("attempt to create launcher with %s\n", path);
     FILE *f = fopen(path, "wb");
-    if (!f) { perror(path); return -1; }
+    if (!f) { perror(path); return COIB_PRC_ERROR; }
     int ok = fputs(text, f) >= 0;
     if (fclose(f) != 0) ok = 0;
     if (!ok) perror(path);
-    return ok ? 1 : 0;
+    return ok ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
 int coib__file_exists(char* path){
 
   printf("Checking file exists %s \n", path);
-  return access(path, F_OK) == 0;
+  return access(path, F_OK) == 0 ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
 
 int coib__generate_launcher() {
   printf("generating launcher...\n");
   
-  if(coib__mkdir(COIB_DIR) != 0) return 0;
+  if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
 
   char buf[2048];
   char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
   int size = snprintf(buf, sizeof(buf), content, __FILE__);
   printf("buf:%s\n", buf);
-  int a = coib__write_file(COIB_LAUNCHER_SRC, buf);
-  return a;
+  return coib__write_file(COIB_LAUNCHER_SRC, buf);
 }
 
 void coib_init(char** argv, int argc){
@@ -88,9 +91,10 @@ void coib_init(char** argv, int argc){
   //check if launcher exists
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
       int rc = coib__generate_launcher();
+      if(rc != COIB_PRC_OK) return;
       // printf("argc: %d\n", argc);
       if(argc <= 0) return;
-      COIB_RUN(argv[0],COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
+      COIB_RUN(argv[0], COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
 
