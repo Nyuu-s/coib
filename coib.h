@@ -97,14 +97,23 @@ void coib_init(char** argv, int argc){
       COIB_RUN(argv[0], COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
+  printf("WARNING: Build hasn't been launched by %s, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher %s to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
 
 
 
 }
 
 #endif
+// #define COIB_LAUNCHER
+#ifdef COIB_LAUNCHER
+
+int main(void){
+  printf("Starting launcher!\n");
+
+}
 
 
+#endif
 
 
 
