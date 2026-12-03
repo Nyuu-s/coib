@@ -27,13 +27,12 @@ int coib__file_exists(char* path);
 int coib__mkdir(char* path);
 #endif /* COIB_H_ */
 
-#define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
 
 #define COIB_RUN(bin, ...) do { \
   char* arr[] = {__VA_ARGS__, NULL};\
   coib__run(bin, arr);\
-} while(0);
+} while(0)
 
 
 
@@ -79,7 +78,6 @@ int coib__generate_launcher() {
   char buf[2048];
   char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
   int size = snprintf(buf, sizeof(buf), content, __FILE__);
-  buf[size] = '\0';
   printf("buf:%s\n", buf);
   int a = coib__write_file(COIB_LAUNCHER_SRC, buf);
   return a;
@@ -92,7 +90,7 @@ void coib_init(char** argv, int argc){
       int rc = coib__generate_launcher();
       // printf("argc: %d\n", argc);
       if(argc <= 0) return;
-      COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC, "-o",COIB_LAUNCHER_NAME);
+      COIB_RUN(argv[0],COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
 
