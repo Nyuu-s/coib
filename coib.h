@@ -20,15 +20,35 @@
 #include <sys/stat.h>
 #include <errno.h>
 
-void coib_init(void);
+void coib_init(char** argv, int argc);
 
-void coib__generate_launcher();
+int coib__generate_launcher();
 int coib__file_exists(char* path);
 int coib__mkdir(char* path);
 #endif /* COIB_H_ */
 
-
+#define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
+
+#define COIB_RUN(bin, ...) do { \
+  char* arr[] = {__VA_ARGS__, NULL};\
+  coib__run(bin, arr);\
+} while(0);
+
+
+
+int coib__run(char* bin, char* arr[]) {
+  printf("execvp: %s", bin);
+  int i = 0;
+  for (;;) {
+    if  (arr == NULL || arr[i] == NULL) break;
+    printf(" %s ", arr[i]);
+    i++;
+  }
+  printf("\n");
+  //todo fork + waitpid 
+  execvp(bin, arr);
+}
 
 int coib__mkdir(char* path){
     if (mkdir(path, 0755) == 0 || errno == EEXIST) return 0;
@@ -43,7 +63,7 @@ int coib__write_file(char* path, char* text){
     int ok = fputs(text, f) >= 0;
     if (fclose(f) != 0) ok = 0;
     if (!ok) perror(path);
-    return ok ? 0 : -1;
+    return ok ? 1 : 0;
 }
 int coib__file_exists(char* path){
 
@@ -51,10 +71,10 @@ int coib__file_exists(char* path){
   return access(path, F_OK) == 0;
 }
 
-void coib__generate_launcher() {
+int coib__generate_launcher() {
   printf("generating launcher...\n");
   
-  if(coib__mkdir(COIB_DIR) != 0) return;
+  if(coib__mkdir(COIB_DIR) != 0) return 0;
 
   char buf[2048];
   char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
@@ -62,14 +82,17 @@ void coib__generate_launcher() {
   buf[size] = '\0';
   printf("buf:%s\n", buf);
   int a = coib__write_file(COIB_LAUNCHER_SRC, buf);
-  return;
+  return a;
 }
 
-void coib_init(){
+void coib_init(char** argv, int argc){
   
   //check if launcher exists
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
-      coib__generate_launcher();
+      int rc = coib__generate_launcher();
+      // printf("argc: %d\n", argc);
+      if(argc <= 0) return;
+      COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC, "-o",COIB_LAUNCHER_NAME);
       return;
   }
 
