@@ -46,7 +46,7 @@ int main(int argc, char **argv)
 
     //BUILD USER PROJECT: check that COIB_BUILD_BIN exists, if not compile it
     if(!coib__platform_file_exists(COIB_BUILD_BIN)){
-      coib__begin(argc, argv);
+      coib__run(COIB_CC, ??);
       return 0;
     }
 
