@@ -23,12 +23,23 @@ void coib__begin(int argc, char **argv, const char *script_path)
 
 #endif /* COIB_H_ */
 
+#define COIB_IMPLEMENTATION // tmp for syntax hightlight
+#if defined(COIB_IMPLEMENTATION) && !defined(COIB_LIBRARY_DONE_)
+#define COIB_LIBRARY_DONE_
+
+void coib__begin(int argc, char **argv, const char *script_path)
+{
+    (void)argc; (void)argv; (void)script_path;
+    /* Parts 2 and 3 */
+}
+
+#endif /* library section */
+
 #if defined(COIB_LAUNCHER) && !defined(COIB_LAUNCHER_DONE_)
 #define COIB_LAUNCHER_DONE_
 
 int main(int argc, char **argv)
 {
-    (void)argc; (void)argv;
 
     coib__remove_initial_bootstrap();
     if (coib__mkdir(COIB_DIR) != 0) return 1;
