@@ -3,5 +3,5 @@
 
 
 int main(int argc, char** argv) {
-  coib_init(argv, argc);
+  COIB_INIT(argc, argv);
 }

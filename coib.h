@@ -11,6 +11,7 @@
 
 
 #define COIB_DIR             ".coib"
+#define COIB_USER_BIN    COIB_DIR "/builder"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
 
@@ -21,7 +22,11 @@
 #include <sys/stat.h>
 #include <errno.h>
 
-void coib_init(char** argv, int argc);
+//let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
+//script path is used by launcher to recompile userscript when outdated
+#define COIB_INIT(argc, argv) coib__init((argv), (argc), __FILE__)
+
+void coib__init(char** argv, int argc, char* user_script_path);
 
 int coib__generate_launcher();
 int coib__file_exists(char* path);
@@ -38,7 +43,7 @@ int coib__read_file(char* path, char* buf, size_t n);
 #define COIB_PRC_ERROR 0
 
 #define COIB_RUN(bin, ...) do { \
-  char* arr[] = {__VA_ARGS__, NULL};\
+  char* arr[] = {bin, __VA_ARGS__, NULL};\
   coib__run(bin, arr);\
 } while(0)
 
@@ -64,7 +69,7 @@ int coib__mkdir(char* path){
 }
 
 int coib__write_file(char* path, char* text){
-    printf("attempt to create file with %s with content : %s\n", path, text);
+    printf("attempt to create file with %s\n", path);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return COIB_PRC_ERROR; }
     int ok = fputs(text, f) >= 0;
@@ -92,39 +97,39 @@ int coib__read_file(char* path, char* buf, size_t n){
 
 int coib__remove_file(char* path){
   printf("trying to remove: %s\n", path);
-  if (unlink(path) == 0 || errno == EEXIST) return COIB_PRC_OK;
+  if (unlink(path) == 0 || errno == ENOENT) return COIB_PRC_OK;
   return COIB_PRC_ERROR;
 }
 
 #endif
 
-#define COIB_IMPLEMENTATION
+// #define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
 
-int coib__generate_launcher(char* inital_binary_name) {
+int coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
   printf("generating launcher...\n");
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
 
   char buf[2048];
-  char* content = "#define COIB_LAUNCHER\n#include \"%s\"\n";
-  int size = snprintf(buf, sizeof(buf), content, __FILE__);
+  char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#include \"%s\"\n";
+  int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   printf("buf:%s\n", buf);
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
   return COIB_PRC_OK;
 }
 
-void coib_init(char** argv, int argc){
+void coib__init(char** argv, int argc, char* user_script_path){
   
   if(argc <= 0) return;
   
   //check if launcher exists
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
-      int rc = coib__generate_launcher(argv[0]);
+      int rc = coib__generate_launcher(argv[0], user_script_path);
       if(rc != COIB_PRC_OK) return;
       // printf("argc: %d\n", argc);
-      COIB_RUN(COIB_CC, COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
+      COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
   printf("WARNING: Build hasn't been launched by <%s>, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher <%s> to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
@@ -151,11 +156,25 @@ int main(int agrc, char** argv){
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
     printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
   }
+  
+  //check that user_script has been built once in .coib/build it will act as reference
+  if(coib__file_exists(COIB_USER_BIN) != COIB_PRC_OK) {
+    COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
+    // if(retcode == COIB_PRC_ERROR) return 1;
+  }
 
   //try to run user_script
+  int retcode = 0;
+  COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   // if error code 77 rebuild user_script before and retry running it
+  if(retcode == COIB_EXIT_REBUILD){
+    COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
+    // if(retcode == COIB_PRC_ERROR) return 1;
+  }
   // if any other error code print associated message and quit
+  else if(retcode != COIB_PRC_OK) return 1;
   // else print sucess and quit
+  else return 0;
 }
 
 
