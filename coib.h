@@ -12,7 +12,7 @@
 
 #define COIB_DIR             ".coib"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
-#define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL
+#define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
 
 //exit code to tell the launcher that user script need to be rebuilt before trying again
 #define COIB_EXIT_REBUILD    77
@@ -26,10 +26,13 @@ void coib_init(char** argv, int argc);
 int coib__generate_launcher();
 int coib__file_exists(char* path);
 int coib__mkdir(char* path);
+int coib__remove_file(char* path);
+int coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-#define COIB_IMPLEMENTATION
-#ifdef COIB_IMPLEMENTATION
+// #define COIB_IMPLEMENTATION
+
+#if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
 #define COIB_PRC_OK 1
 #define COIB_PRC_ERROR 0
@@ -61,7 +64,7 @@ int coib__mkdir(char* path){
 }
 
 int coib__write_file(char* path, char* text){
-    printf("attempt to create launcher with %s\n", path);
+    printf("attempt to create file with %s with content : %s\n", path, text);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return COIB_PRC_ERROR; }
     int ok = fputs(text, f) >= 0;
@@ -74,6 +77,28 @@ int coib__file_exists(char* path){
   printf("Checking file exists %s \n", path);
   return access(path, F_OK) == 0 ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
+
+int coib__read_file(char* path, char* buf, size_t n){
+  printf("trying to open and read %s\n", path);
+  FILE* file = fopen(path, "rb");
+  if(!file) return COIB_PRC_ERROR;
+
+  printf("open succeed, trying to read %s\n", path);
+  fread(buf, sizeof(char), n, file);
+  printf("read succeed, buf: %s\n", buf);
+  return COIB_PRC_OK;
+}
+
+int coib__remove_file(char* path){
+  printf("trying to remove: %s\n", path);
+  if (unlink(path) == 0 || errno == EEXIST) return COIB_PRC_OK;
+  return COIB_PRC_ERROR;
+}
+
+#endif
+
+#define COIB_IMPLEMENTATION
+#ifdef COIB_IMPLEMENTATION
 
 int coib__generate_launcher(char* inital_binary_name) {
   printf("generating launcher...\n");
@@ -97,7 +122,7 @@ void coib_init(char** argv, int argc){
       int rc = coib__generate_launcher(argv[0]);
       if(rc != COIB_PRC_OK) return;
       // printf("argc: %d\n", argc);
-      COIB_RUN(argv[0], COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
+      COIB_RUN(COIB_CC, COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
       return;
   }
   printf("WARNING: Build hasn't been launched by <%s>, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher <%s> to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
@@ -107,23 +132,22 @@ void coib_init(char** argv, int argc){
 }
 
 #endif
-#define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
   if(coib__file_exists(COIB_INITIAL_BOOSTRAP_LOCATION) != COIB_PRC_OK) return COIB_PRC_OK; // nothing to delete
 
   char buf[2048];
-  if(coib__read_file(COIB_INITIAL_BOOSTRAP_LOCATION, &buf) != COIB_PRC_OK ) return COIB_PRC_ERROR;
-  if(coib_remove_file(buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
-  return coib_remove_file(COIB_INITIAL_BOOSTRAP_LOCATION);
+  if(coib__read_file(COIB_INITIAL_BOOSTRAP_LOCATION, buf, sizeof(buf)) != COIB_PRC_OK ) return COIB_PRC_ERROR;
+  if(coib__remove_file(buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
+  return coib__remove_file(COIB_INITIAL_BOOSTRAP_LOCATION);
 }
 
 int main(int agrc, char** argv){
   printf("Starting launcher!\n");
   //remove inital bootstraped binary
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
-    printf("WARNING: Failed to remove inital bootstraped binary. skipping...");
+    printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
   }
 
   //try to run user_script
