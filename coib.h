@@ -84,8 +84,9 @@ int coib__read_file(char* path, char* buf, size_t n){
   if(!file) return COIB_PRC_ERROR;
 
   printf("open succeed, trying to read %s\n", path);
-  fread(buf, sizeof(char), n, file);
-  printf("read succeed, buf: %s\n", buf);
+  int count = fread(buf, sizeof(char), n, file);
+  buf[count] = '\0';
+  printf("read succeed %d bytes, buf: %s\n",count, buf);
   return COIB_PRC_OK;
 }
 
@@ -111,6 +112,7 @@ int coib__generate_launcher(char* inital_binary_name) {
   printf("buf:%s\n", buf);
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
+  return COIB_PRC_OK;
 }
 
 void coib_init(char** argv, int argc){
