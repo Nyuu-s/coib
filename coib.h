@@ -44,7 +44,7 @@ int coib__read_file(char* path, char* buf, size_t n);
 #define COIB_PRC_OK 1
 #define COIB_PRC_ERROR 0
 
-#define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL});
+#define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
 
 
 
@@ -67,11 +67,18 @@ int coib__run(char* bin, char* arr[]) {
     }
     printf("\n");
   
-    execvp(bin, arr);
+    int status = execvp(bin, arr);
+    perror("execvp");
+    return status;
    }
    else {
-    waitpid(child_pid, NULL, 0);
-    printf("Child process terminated.\n");
+     int status;
+    waitpid(child_pid, &status, 0);
+    printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
+    if(!(WIFEXITED(status) && WEXITSTATUS(status) == 0)){
+        printf("ERROR: child process aborted!\n");
+    }
+    return status;
    }
   
 }
@@ -148,7 +155,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
   }
   printf("WARNING: Build hasn't been launched by <%s>, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher <%s> to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
 
-  exit(COIB_PRC_OK);
+  return 0;
 
 }
 
@@ -175,24 +182,23 @@ int main(int agrc, char** argv){
   //check that user_script has been built once in .coib/build it will act as reference
   if(coib__file_exists(COIB_USER_BIN) != COIB_PRC_OK) {
     int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(retcode == COIB_PRC_ERROR) return 1;
+    if(retcode != 0) return COIB_PRC_ERROR;
   }
 
   int retcode = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
-  printf("retcode: %d\n", retcode); 
   if(retcode == COIB_EXIT_REBUILD){
     retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(retcode == COIB_PRC_ERROR) {
+    if(retcode != 0){
       printf("ERROR: Failed to recompile <%s>.\n", COIB_USER_SRC);
-      return 1;
+      return COIB_PRC_ERROR;
     }
   }
-  else if(retcode != COIB_PRC_OK) {
+  else if(retcode != 0) {
     printf("ERROR: Something went wrong when runing the compiled <%s>\n", COIB_USER_SRC);
-    return 1;
+    return COIB_PRC_ERROR;
   }
-  printf("Succesfully ran <%s>\n"COIB_USER_BIN);
-  return 0;
+  printf("Succesfully ran <%s>\n", COIB_USER_BIN);
+  return COIB_PRC_OK;
 }
 
 
