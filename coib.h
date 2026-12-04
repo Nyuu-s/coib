@@ -201,21 +201,20 @@ int main(int agrc, char** argv){
       char buf[2048];
       coib__read_file(COIB_USER_DEPS_FILE, buf, sizeof(buf)-1);
       char *p = &buf;
-      while(*p != '\0' && *p != EOF && *p != ':') ++p;
-      while(*p != '\0' && *p != EOF && *p == ' ') ++p;
-      char tmp[100];
-      while(*p != '\0' && *p != EOF){
-        while(*p != '\0' && *p != EOF && *p != ' ') tmp[p++] = *p;
-        tmp[strlen(tmp)-1] = '\0';
-        coib__get_mtime_file(tmp); //todo store in dyna of mtime
-      }
-
-      for(;;) //todo each mtime in dyna
-      {
-        if(bin_mtime < mtimes[x]) {
+      while(*p != '\0' && *p != ':') ++p;
+      while(*p != '\0' && *p == ' ') ++p;
+      while(*p != '\0'){
+        char* k = p;
+        while(*p != '\0' && *p != ' ') ++p;
+        *p = '\0';
+        tmp_mtime = coib__get_mtime_file(k); 
+        if(bin_mtime < tmp_mtime){
           coib__compile_user_builder();
           break;
         }
+        p++;
+      }
+
       }
     } else {
         src_mtime = coib__get_mtime_file(COIB_USER_SRC);
