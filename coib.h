@@ -9,8 +9,8 @@
 #define COIB_LAUNCHER_NAME    "coib"
 #endif
 
-
 #define COIB_DIR             ".coib"
+#define COIB_USER_DEPS_FILE COIB_DIR "/builder.d" 
 #define COIB_USER_BIN    COIB_DIR "/builder"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
@@ -37,7 +37,7 @@ int coib__remove_file(char* path);
 int coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-// #define COIB_IMPLEMENTATION
+#define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -46,6 +46,8 @@ int coib__read_file(char* path, char* buf, size_t n);
 
 #define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
 
+#define COIB_CC_MMD "-MMD" 
+#define COIB_CC_MF  "-MF" 
 
 
 int coib__run(char* bin, char* arr[]) {
@@ -133,9 +135,10 @@ int coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
 
   char buf[2048];
-  char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#include \"%s\"\n";
+  char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   printf("buf:%s\n", buf);
+  if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
   return COIB_PRC_OK;
@@ -172,6 +175,12 @@ int coib__remove_inital_bootstrap(){
   return coib__remove_file(COIB_INITIAL_BOOSTRAP_LOCATION);
 }
 
+int coib__compile_user_builder(){
+
+    int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN,COIB_CC_MMD ,COIB_CC_MF, COIB_USER_DEPS_FILE);
+    return retcode;
+}
+
 int main(int agrc, char** argv){
   printf("Starting launcher!\n");
   //remove inital bootstraped binary
@@ -181,14 +190,45 @@ int main(int agrc, char** argv){
   
   //check that user_script has been built once in .coib/build it will act as reference
   if(coib__file_exists(COIB_USER_BIN) != COIB_PRC_OK) {
-    int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(retcode != 0) return COIB_PRC_ERROR;
+    if(coib__compile_user_builder() != 0) return COIB_PRC_ERROR;
+  } else {
+    //binary exist, check if its outdated
+    // step 1 get binary last modified timestamp
+    // step 2 check binary time against all deps mentioned in builder.d
+    // step 3 if deps file does not exist fallback to check only COIB_USER_SRC & coib.h 
+    time_t bin_mtime = coib__get_mtime_file(COIB_USER_BIN);
+    if(coib__file_exists(COIB_USER_DEPS_FILE) == 0) {
+      char buf[2048];
+      coib__read_file(COIB_USER_DEPS_FILE, buf, sizeof(buf)-1);
+      char *p = &buf;
+      while(*p != '\0' && *p != EOF && *p != ':') ++p;
+      while(*p != '\0' && *p != EOF && *p == ' ') ++p;
+      char tmp[100];
+      while(*p != '\0' && *p != EOF){
+        while(*p != '\0' && *p != EOF && *p != ' ') tmp[p++] = *p;
+        tmp[strlen(tmp)-1] = '\0';
+        coib__get_mtime_file(tmp); //todo store in dyna of mtime
+      }
+
+      for(;;) //todo each mtime in dyna
+      {
+        if(bin_mtime < mtimes[x]) {
+          coib__compile_user_builder();
+          break;
+        }
+      }
+    } else {
+        src_mtime = coib__get_mtime_file(COIB_USER_SRC);
+        header_mtime = coib__get_mtime_file(COIB_HEADER); 
+        if(bin_mtime < src_mtime || bin_mtime < header_mtime){
+          coib__compile_user_builder();
+        }
+    }
   }
 
   int retcode = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   if(retcode == COIB_EXIT_REBUILD){
-    retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(retcode != 0){
+    if(coib__compile_user_builder() != 0){
       printf("ERROR: Failed to recompile <%s>.\n", COIB_USER_SRC);
       return COIB_PRC_ERROR;
     }

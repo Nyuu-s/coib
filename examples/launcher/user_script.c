@@ -5,5 +5,5 @@
 
 int main(int argc, char** argv) {
    COIB_INIT(argc, argv);
-   exit(COIB_PRC_OK);
+   return 0;
 }
