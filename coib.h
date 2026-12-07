@@ -49,26 +49,36 @@ int coib__read_file(char* path, char* buf, size_t n);
 typedef enum COIB_EXIT_REASON {
   COIB_SUBPROCESS_FINISHED,
   COIB_SUBPROCESS_KILLED,
-  COIB_RUN_FAILURE,
+  COIB_TOPPROCESS_FAILURE,
 }COIB_EXIT_REASON;
 
 typedef struct CoibSubprocessStatus{
   COIB_EXIT_REASON reason;
-  uint8_t coib;
   uint32_t os;
 } CoibSubprocessStatus;
 
 CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
 
-  CoibSubprocessStatus css = (CoibSubprocessStatus){.reason=COIB_SUBPROCESS_FINISHED, .coib=COIB_PRC_OK, .os=0};
-  pid_t child_pid = fork();
   int status;
+  int file_descs[2];
+  CoibSubprocessStatus css;
+  
+  int ps = pipe2(file_descs, O_CLOEXEC);
+  if(ps == -1){
+    css.reason = COIB_TOPPROCESS_FAILURE;
+    css.os = errno;
+    return css;
+  }
+
+  pid_t child_pid = fork();
   if(child_pid == -1){
     printf("ERROR: Failed to create child process");
-    css = (CoibSubprocessStatus){ .reason=COIB_RUN_FAILURE, .coib = COIB_PRC_ERROR, .os = errno};
+    css.reason=COIB_TOPPROCESS_FAILURE;
+    css.os = errno;
     return css;
   }
   if(child_pid == 0) {
+    close(file_descs[0]);
     printf("\texecvp: %s", bin);
     int i = 0;
     for (;;) {
@@ -80,22 +90,31 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   
     status = execvp(bin, arr);
     perror("execvp failed");
-    css = {.reason=COIB_RUN_FAILURE, .coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
-    return css;
+    exit(127);
    }
    else {
+     close(file_descs[1]);
+     int err[1];
+     int err_size = read(file_descs[0], err, sizeof(errno));
+     if(err_size > 0) {
+       css.reason = COIB_TOPPROCESS_FAILURE;
+       css.os = err[1];
+     }
     waitpid(child_pid, &status, 0);
-    printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
+    if(err_size > 0) return css;
     if(WIFEXITED(status)){
       css.reason = COIB_SUBPROCESS_FINISHED;
       css.os = WEXITSTATUS(status);
+      printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
     }
     else if (WIFSIGNALED(status)){
       css.reason = COIB_SUBPROCESS_KILLED;
       css.os = WTERMSIG(status);
-    }
-    return css;
+    }else{
+      css.reason = COIB_TOPPROCESS_FAILURE;
+      css.os = 1;
    }
+  return css;
   
 }
 
