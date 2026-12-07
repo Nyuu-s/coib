@@ -38,7 +38,7 @@ int coib__remove_file(char* path);
 int coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-// #define COIB_IMPLEMENTATION
+#define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -46,20 +46,29 @@ int coib__read_file(char* path, char* buf, size_t n);
 #define COIB_PRC_ERROR 0
 
 #define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
+typedef enum COIB_EXIT_REASON {
+  COIB_RUN_OK,
+  COIB_RUN_INTERRUPTED,
+  COIB_RUN_FAILURE,
+}COIB_EXIT_REASON;
 
-struct CoibRunStatus{
+typedef struct CoibRunStatus{
+  COIB_EXIT_REASON reason;
   uint8_t coib;
   uint32_t os;
 } CoibRunStatus;
 
-int coib__run(char* bin, char* arr[]) {
-   pid_t child_pid = fork();
+CoibRunStatus coib__run(char* bin, char* arr[]) {
+
+  CoibRunStatus crs = {.reason=COIB_RUN_OK, .coib=COIB_PRC_OK, .os=0};
+  pid_t child_pid = fork();
   int status;
-   if(child_pid == -1){
+  if(child_pid == -1){
     printf("ERROR: Failed to create child process");
-    return (CoibRunStatus){.coib = COIB_PRC_ERROR, .os = errno};
+    crs = { .reason=COIB_RUN_FAILURE, .coib = COIB_PRC_ERROR, .os = errno};
+    return crs;
   }
-   if(child_pid == 0) {
+  if(child_pid == 0) {
     printf("\texecvp: %s", bin);
     int i = 0;
     for (;;) {
@@ -70,19 +79,20 @@ int coib__run(char* bin, char* arr[]) {
     printf("\n");
   
     status = execvp(bin, arr);
-    perror("execvp");
-    return (CoibRunStatus){.coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
+    perror("execvp failed");
+    crs = {.reason=COIB_RUN_FAILURE, .coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
+    return crs;
    }
    else {
-    CoibRunStatus st = {.coib=COIB_PRC_ERROR, .os=0};
     waitpid(child_pid, &status, 0);
     printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
     if(!(WIFEXITED(status) && WEXITSTATUS(status) == 0)){
         printf("ERROR: child process aborted!\n");
+        st.reason=COIB_RUN_OK;
         st.os=WEXITSTATUS(status);
         st.coib=COIB_PRC_ERROR;
     }
-    return st;
+    return crs;
    }
   
 }
