@@ -7,6 +7,7 @@
 
 #ifndef COIB_LAUNCHER_NAME
 #define COIB_LAUNCHER_NAME    "coib"
+#endif
 
 #define COIB_DIR             ".coib"
 #define COIB_USER_DEPS_FILE COIB_DIR "/builder.d" 
@@ -98,7 +99,7 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   
     status = execvp(bin, arr);
     int err = errno;
-   if(write(file_descs[1], &err, sizeof(err) == -1)){
+   if(write(file_descs[1], &err, sizeof(err) ) == -1){
      perror("Failed to write status back to parent process."); 
    }
     perror("execvp failed");
@@ -131,8 +132,8 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
       css.reason = COIB_TOPPROCESS_FAILURE;
       css.os = 1;
    }
+   } 
   return css;
-  
 }
 
 uint8_t coib__mkdir(char* path){
@@ -189,7 +190,7 @@ uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
 // #define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
 
-int coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
+uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
   printf("generating launcher...\n");
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
@@ -268,7 +269,7 @@ int main(int agrc, char** argv){
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Succesfully ran <%s> ended with code:%ul\n", COIB_USER_BIN, css.os );
+      printf("Succesfully ran <%s> ended with code:%lu\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
