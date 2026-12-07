@@ -1,8 +1,6 @@
 #ifndef COIB_H_
 #define COIB_H_
 
-#include <cstdint>
-#include <cstdlib>
 #ifndef COIB_CC
 #define COIB_CC "cc"
 #endif
@@ -21,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <fcntl.h> 
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -63,7 +62,8 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   int file_descs[2];
   CoibSubprocessStatus css;
   
-  int ps = pipe2(file_descs, O_CLOEXEC);
+  int ps = pipe(file_descs);
+  fcntl(file_descs[1], F_SETFD, FD_CLOEXEC)
   if(ps == -1){
     css.reason = COIB_TOPPROCESS_FAILURE;
     css.os = errno;
@@ -89,13 +89,14 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     printf("\n");
   
     status = execvp(bin, arr);
+    write(file_descs[1], errno, sizeof(errno))
     perror("execvp failed");
-    exit(127);
+    _exit(127);
    }
    else {
      close(file_descs[1]);
      int err;
-     int err_size = read(file_descs[0], err, sizeof(errno));
+     int err_size = read(file_descs[0], &err, sizeof(errno));
      close(file_descs[0]);
      if(err_size > 0) {
        css.reason = COIB_TOPPROCESS_FAILURE;
