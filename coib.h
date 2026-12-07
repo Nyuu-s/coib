@@ -94,11 +94,12 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
    }
    else {
      close(file_descs[1]);
-     int err[1];
+     int err;
      int err_size = read(file_descs[0], err, sizeof(errno));
+     close(file_descs[0]);
      if(err_size > 0) {
        css.reason = COIB_TOPPROCESS_FAILURE;
-       css.os = err[1];
+       css.os = err;
      }
     waitpid(child_pid, &status, 0);
     if(err_size > 0) return css;
