@@ -22,6 +22,7 @@
 #include <fcntl.h> 
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <libgen.h>
 #include <errno.h>
 #include <string.h>
 
@@ -137,8 +138,17 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   return css;
 }
 
+uint8_t coib__basename(char* path, char** out_name){
+  if(path == NULL) return COIB_PRC_ERROR;
+   char* copy = strdup(path);
+   *out_name = basename(copy);
+   if(strncmp(*out_name, "/", 1) == 0 || strncmp(*out_name, "..", 2) == 0 || strncmp(*out_name, ".", 1) == 0) return COIB_PRC_ERROR;
+   return COIB_PRC_OK;
+
+}
+
 uint8_t coib__mkdir(char* path){
-    if (mkdir(path, 0755) == 0 || errno == EEXIST) return COIB_PRC_OK;
+    if (mkdir(path, 0755) == 0) return COIB_PRC_OK;
     perror(path);
     return COIB_PRC_ERROR;
 }
@@ -163,8 +173,8 @@ uint8_t coib__read_file(char* path, char* buf, size_t n){
   FILE* file = fopen(path, "rb");
   if(!file) return COIB_PRC_ERROR;
   printf("open succeed, trying to read %s\n", path);
-  int count = fread(buf, sizeof(char), n, file);
-  buf[count-1] = '\0';
+  int count = fread(buf, sizeof(char), n-1, file);
+  buf[count] = '\0';
   printf("read succeed %d bytes, buf: %s\n",count, buf);
   fclose(file);
   return COIB_PRC_OK;
@@ -195,33 +205,40 @@ uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
 uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
   printf("generating launcher...\n");
   
-  if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return COIB_PRC_ERROR;
+  if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return 1;
 
   char buf[2048];
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
-  if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return COIB_PRC_ERROR;
-  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
-  if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
-  return COIB_PRC_OK;
+  if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
+  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return 1;
+  if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
+  return 0;
 }
 
 int coib__init(char** argv, int argc, char* user_script_path){
-  
+  char* base;
+  coib__basename(argv[0], &base);
+  if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
+    printf("WARNING: The bootstrap binary and the launcher must have different names!\n");
+    printf("\t--> cc <your scrip> -o <bootstrap>\n");
+    printf("\t--> ./<bootstrap> : generates <launcher> and deletes <bootstrap>\n");
+    printf("\tTherefor they can't share a name\n");
+    exit(1);
+  }
+
   if(argc <= 0) return 1;
   
-  //check if launcher exists
+  //is initial boostrap phase or should we run the rebuild checks ?
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
-      //TODO extract the binary name from argv[0] correctly
-      if(strcmp(argv[0], COIB_COIB_LAUNCHER_NAME) {
-        printf("WARNING: The bootstrap binary and the launcher must have different names!);
-        _exit(1);
-      }
       int rc = coib__generate_launcher(argv[0], user_script_path);
-      if(rc != COIB_PRC_OK) return COIB_PRC_ERROR;
+      if(rc != 0) return 1;
       CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME); 
-      _exit(css.os);
-  }
+     switch(css.reason){
+       case COIB_SUBPROCESS_FINISHED: exit(css.os);
+       default:   exit(1);
+     }
+    } 
 
   return 0;
 
@@ -261,7 +278,7 @@ int main(int agrc, char** argv){
   //coib_dir exists, but user bin doesn't --rebuild & launch
   //all exists but are outdated           --rebuild & launch
   if(coib__file_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
-    // if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+    if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
     coib__compile_user_builder();
   }
   else {
