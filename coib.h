@@ -33,7 +33,7 @@
 int coib__init(char** argv, int argc, char* user_script_path);
 
 uint8_t coib__generate_launcher();
-uint8_t coib__file_exists(char* path);
+uint8_t coib__path_exists(char* path);
 uint8_t coib__mkdir(char* path);
 uint8_t coib__remove_file(char* path);
 uint8_t coib__read_file(char* path, char* buf, size_t n);
@@ -148,7 +148,7 @@ uint8_t coib__basename(char* path, char** out_name){
 }
 
 uint8_t coib__mkdir(char* path){
-    if (mkdir(path, 0755) == 0) return COIB_PRC_OK;
+    if (mkdir(path, 0755) == 0 || errno == EEXIST ) return COIB_PRC_OK;
     perror(path);
     return COIB_PRC_ERROR;
 }
@@ -163,9 +163,10 @@ uint8_t coib__write_file(char* path, char* text){
     return ok ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
 
-uint8_t coib__file_exists(char* path){
-  printf("Checking file exists %s \n", path);
-  return access(path, F_OK) == 0;
+uint8_t coib__path_exists(char* path){
+  uint8_t res = access(path, F_OK) == 0;
+  printf("Checking file exists %s: %s \n", path, res ? "true":"false" );
+  return res ;
 }
 
 uint8_t coib__read_file(char* path, char* buf, size_t n){
@@ -230,16 +231,15 @@ int coib__init(char** argv, int argc, char* user_script_path){
   if(argc <= 0) return 1;
   
   //is initial boostrap phase or should we run the rebuild checks ?
-  if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
+  if(!coib__path_exists(COIB_LAUNCHER_NAME)) {
       int rc = coib__generate_launcher(argv[0], user_script_path);
       if(rc != 0) return 1;
       CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME); 
      switch(css.reason){
        case COIB_SUBPROCESS_FINISHED: exit(css.os);
        default:   exit(1);
-     }
     } 
-
+  }
   return 0;
 
 }
@@ -249,7 +249,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
-  if(coib__file_exists(COIB_INITIAL_BOOSTRAP_LOCATION) != COIB_PRC_OK) return COIB_PRC_OK; // nothing to delete
+  if(coib__path_exists(COIB_INITIAL_BOOSTRAP_LOCATION) != COIB_PRC_OK) return COIB_PRC_OK; // nothing to delete
 
   char buf[2048];
   if(coib__read_file(COIB_INITIAL_BOOSTRAP_LOCATION, buf, sizeof(buf)) != COIB_PRC_OK ) return COIB_PRC_ERROR;
@@ -277,11 +277,14 @@ int main(int agrc, char** argv){
   //coib_dir doesn't exists ?             --rebuild & launch
   //coib_dir exists, but user bin doesn't --rebuild & launch
   //all exists but are outdated           --rebuild & launch
-  if(coib__file_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
-    if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
-    coib__compile_user_builder();
-  }
-  else {
+  if(coib__path_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
+    if(coib__path_exists(COIB_DIR) == COIB_PRC_ERROR){
+      printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+      coib__mkdir(COIB_DIR);
+    }
+  
+      coib__compile_user_builder();
+  } else {
       uint64_t bin_mtime, src_mtime, header_mtime;
       //TODO check errors on mtime retrival
       coib__get_mtime_file(COIB_USER_BIN, &bin_mtime);
