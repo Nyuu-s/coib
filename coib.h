@@ -15,11 +15,10 @@
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
 
-//exit code to tell the launcher that user script need to be rebuilt before trying again
-#define COIB_EXIT_REBUILD    77
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -37,7 +36,7 @@ int coib__remove_file(char* path);
 int coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-#define COIB_IMPLEMENTATION
+// #define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -46,8 +45,6 @@ int coib__read_file(char* path, char* buf, size_t n);
 
 #define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
 
-#define COIB_CC_MMD "-MMD" 
-#define COIB_CC_MF  "-MF" 
 
 
 int coib__run(char* bin, char* arr[]) {
@@ -124,6 +121,16 @@ int coib__remove_file(char* path){
   return COIB_PRC_ERROR;
 }
 
+uint64_t coib__get_mtime_file(char* path){
+  struct stat st;
+  if (stat(path, &st) == -1) { 
+    perror("Failed to get mtime");
+    return 0;
+  }
+  uint64_t res = (uint64_t)st.st_mtim.tv_sec;
+  return res * 1000000000 + st.st_mtim.tv_nsec;
+}
+
 #endif
 
 // #define COIB_IMPLEMENTATION
@@ -177,7 +184,7 @@ int coib__remove_inital_bootstrap(){
 
 int coib__compile_user_builder(){
 
-    int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN,COIB_CC_MMD ,COIB_CC_MF, COIB_USER_DEPS_FILE);
+    int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
     return retcode;
 }
 
@@ -187,52 +194,26 @@ int main(int agrc, char** argv){
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
     printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
   }
+
+  //coib_dir doesn't exists ?             --rebuild & launch
+  //coib_dir exists, but user bin doesn't --rebuild & launch
+  //all exists but are outdated           --rebuild & launch
+  if(coib__file_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
+    if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+    coib__compile_user_builder();
+  }
+  else {
+      uint64_t bin_mtime = coib__get_mtime_file(COIB_USER_BIN);
+      uint64_t src_mtime = coib__get_mtime_file(COIB_USER_SRC);
+      uint64_t header_mtime = coib__get_mtime_file(COIB_HEADER); 
+      if(bin_mtime < src_mtime || bin_mtime < header_mtime){
+        coib__compile_user_builder();
+      }
+  }
   
-  //check that user_script has been built once in .coib/build it will act as reference
-  if(coib__file_exists(COIB_USER_BIN) != COIB_PRC_OK) {
-    if(coib__compile_user_builder() != 0) return COIB_PRC_ERROR;
-  } else {
-    //binary exist, check if its outdated
-    // step 1 get binary last modified timestamp
-    // step 2 check binary time against all deps mentioned in builder.d
-    // step 3 if deps file does not exist fallback to check only COIB_USER_SRC & coib.h 
-    time_t bin_mtime = coib__get_mtime_file(COIB_USER_BIN);
-    if(coib__file_exists(COIB_USER_DEPS_FILE) == 0) {
-      char buf[2048];
-      coib__read_file(COIB_USER_DEPS_FILE, buf, sizeof(buf)-1);
-      char *p = &buf;
-      while(*p != '\0' && *p != ':') ++p;
-      while(*p != '\0' && *p == ' ') ++p;
-      while(*p != '\0'){
-        char* k = p;
-        while(*p != '\0' && *p != ' ') ++p;
-        *p = '\0';
-        tmp_mtime = coib__get_mtime_file(k); 
-        if(bin_mtime < tmp_mtime){
-          coib__compile_user_builder();
-          break;
-        }
-        p++;
-      }
-
-      }
-    } else {
-        src_mtime = coib__get_mtime_file(COIB_USER_SRC);
-        header_mtime = coib__get_mtime_file(COIB_HEADER); 
-        if(bin_mtime < src_mtime || bin_mtime < header_mtime){
-          coib__compile_user_builder();
-        }
-    }
-  }
-
+  printf("did i trigger a rebuild?\n");
   int retcode = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
-  if(retcode == COIB_EXIT_REBUILD){
-    if(coib__compile_user_builder() != 0){
-      printf("ERROR: Failed to recompile <%s>.\n", COIB_USER_SRC);
-      return COIB_PRC_ERROR;
-    }
-  }
-  else if(retcode != 0) {
+  if(retcode != 0) {
     printf("ERROR: Something went wrong when runing the compiled <%s>\n", COIB_USER_SRC);
     return COIB_PRC_ERROR;
   }

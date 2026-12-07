@@ -5,5 +5,6 @@
 
 int main(int argc, char** argv) {
    COIB_INIT(argc, argv);
+   printf("COMPILING USER PROJECT ! \n");
    return 0;
 }
