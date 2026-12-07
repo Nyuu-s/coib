@@ -99,7 +99,9 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   
     status = execvp(bin, arr);
     int err = errno;
-    write(file_descs[1], &err, sizeof(err));
+   if(write(file_descs[1], &err, sizeof(err) == -1)){
+     perror("Failed to write status back to parent process."); 
+   }
     perror("execvp failed");
     _exit(127);
    }
@@ -110,9 +112,8 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
      if(err_size < 0) err = errno;
      close(file_descs[0]);
     if(waitpid(child_pid, &status, 0) == -1){
-      css.reason = COIB_TOPPROCESS_FAILURE;
-      css.os = errno;
-      return css;
+      err = errno;
+      err_size = -1;
     }
     if(err_size != 0) {
       css.reason = COIB_TOPPROCESS_FAILURE;
