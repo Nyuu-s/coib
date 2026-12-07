@@ -7,7 +7,6 @@
 
 #ifndef COIB_LAUNCHER_NAME
 #define COIB_LAUNCHER_NAME    "coib"
-#endif
 
 #define COIB_DIR             ".coib"
 #define COIB_USER_DEPS_FILE COIB_DIR "/builder.d" 
@@ -30,14 +29,14 @@
 
 int coib__init(char** argv, int argc, char* user_script_path);
 
-int coib__generate_launcher();
-int coib__file_exists(char* path);
-int coib__mkdir(char* path);
-int coib__remove_file(char* path);
-int coib__read_file(char* path, char* buf, size_t n);
+uint8_t coib__generate_launcher();
+uint8_t coib__file_exists(char* path);
+uint8_t coib__mkdir(char* path);
+uint8_t coib__remove_file(char* path);
+uint8_t coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-#define COIB_IMPLEMENTATION
+// #define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -57,7 +56,7 @@ typedef struct CoibSubprocessStatus{
 } CoibSubprocessStatus;
 
 CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
-
+  //TODO refacotr this beast into a goto cleanup 
   int status;
   int file_descs[2];
   CoibSubprocessStatus css;
@@ -213,18 +212,16 @@ int coib__init(char** argv, int argc, char* user_script_path){
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
       int rc = coib__generate_launcher(argv[0], user_script_path);
       if(rc != COIB_PRC_OK) return COIB_PRC_ERROR;
-      // printf("argc: %d\n", argc);
-      int retcode = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
-      return retcode;
+      CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
+      return css.os;
   }
-  printf("WARNING: Build hasn't been launched by <%s>, no rebuild of the build tool will occur.\nYour project might be compiled against an outdated version of your build script.\nRe-run using the launcher <%s> to ensure everything is the latest version.\n", COIB_LAUNCHER_NAME , COIB_LAUNCHER_NAME);
 
   return 0;
 
 }
 
 #endif
-#define COIB_LAUNCHER
+// #define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
@@ -238,8 +235,9 @@ int coib__remove_inital_bootstrap(){
 
 int coib__compile_user_builder(){
 
-    int retcode = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    return retcode;
+    CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
+    if(css.reason == COIB_SUBPROCESS_FINISHED) return css.os;
+    return 1;
 }
 
 int main(int agrc, char** argv){
@@ -257,20 +255,31 @@ int main(int agrc, char** argv){
     coib__compile_user_builder();
   }
   else {
-      uint64_t bin_mtime = coib__get_mtime_file(COIB_USER_BIN);
-      uint64_t src_mtime = coib__get_mtime_file(COIB_USER_SRC);
-      uint64_t header_mtime = coib__get_mtime_file(COIB_HEADER); 
+      uint64_t bin_mtime, src_mtime, header_mtime;
+      //TODO check errors on mtime retrival
+      coib__get_mtime_file(COIB_USER_BIN, &bin_mtime);
+      coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
+      coib__get_mtime_file(COIB_HEADER, &header_mtime); 
       if(bin_mtime < src_mtime || bin_mtime < header_mtime){
         coib__compile_user_builder();
       }
   }
   
-  int retcode = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
-  if(retcode != 0) {
-    printf("ERROR: Something went wrong when runing the compiled <%s>\n", COIB_USER_SRC);
-    return 1;
+  CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
+  switch(css.reason) {
+    case COIB_SUBPROCESS_FINISHED:{
+      printf("Succesfully ran <%s> ended with code:%ul\n", COIB_USER_BIN, css.os );
+      break;
+    }
+    case COIB_SUBPROCESS_KILLED:{
+      printf("Subprocess has been terminated by something");
+      break;
+    }
+    default: {
+      printf("ERROR: Something went wrong before running <%s> in the subprocess\n", COIB_USER_SRC);
+      return 1;
+    }
   }
-  printf("Succesfully ran <%s>\n", COIB_USER_BIN);
   return 0;
 }
 
