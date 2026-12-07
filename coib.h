@@ -63,16 +63,22 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   CoibSubprocessStatus css;
   
   int ps = pipe(file_descs);
-  fcntl(file_descs[1], F_SETFD, FD_CLOEXEC)
   if(ps == -1){
     css.reason = COIB_TOPPROCESS_FAILURE;
     css.os = errno;
     return css;
   }
+  if(fcntl(file_descs[1], F_SETFD, FD_CLOEXEC) == -1){
+    css.reason = COIB_TOPPROCESS_FAILURE;
+    css.os = errno;
+    return css;
+  };
 
   pid_t child_pid = fork();
   if(child_pid == -1){
-    printf("ERROR: Failed to create child process");
+    printf("ERROR: Failed to create child process\n");
+    close(file_descs[0]);
+    close(file_descs[1]);
     css.reason=COIB_TOPPROCESS_FAILURE;
     css.os = errno;
     return css;
@@ -89,7 +95,8 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     printf("\n");
   
     status = execvp(bin, arr);
-    write(file_descs[1], errno, sizeof(errno))
+    int err = errno;
+    write(file_descs[1], &err, sizeof(err));
     perror("execvp failed");
     _exit(127);
    }
@@ -98,9 +105,15 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
      int err;
      int err_size = read(file_descs[0], &err, sizeof(errno));
      close(file_descs[0]);
-     if(err_size > 0) {
+     if(err_size != 0) {
        css.reason = COIB_TOPPROCESS_FAILURE;
-       css.os = err;
+       if(err_size > 0){
+         //failure in subprocess
+         css.os = err;
+       }else{
+         // read syscall failed
+         css.os = errno;
+       }
      }
     waitpid(child_pid, &status, 0);
     if(err_size > 0) return css;
