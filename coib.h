@@ -71,16 +71,19 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   if(fcntl(file_descs[1], F_SETFD, FD_CLOEXEC) == -1){
     css.reason = COIB_TOPPROCESS_FAILURE;
     css.os = errno;
+    close(file_descs[0]);
+    close(file_descs[1]);
     return css;
-  };
+  }
 
   pid_t child_pid = fork();
   if(child_pid == -1){
+    int err =errno;
     printf("ERROR: Failed to create child process\n");
     close(file_descs[0]);
     close(file_descs[1]);
     css.reason=COIB_TOPPROCESS_FAILURE;
-    css.os = errno;
+    css.os = err;
     return css;
   }
   if(child_pid == 0) {
@@ -103,20 +106,19 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
    else {
      close(file_descs[1]);
      int err;
-     int err_size = read(file_descs[0], &err, sizeof(errno));
+     int err_size = read(file_descs[0], &err, sizeof(err));
+     if(err_size < 0) err = errno;
      close(file_descs[0]);
-     if(err_size != 0) {
-       css.reason = COIB_TOPPROCESS_FAILURE;
-       if(err_size > 0){
-         //failure in subprocess
-         css.os = err;
-       }else{
-         // read syscall failed
-         css.os = errno;
-       }
-     }
-    waitpid(child_pid, &status, 0);
-    if(err_size > 0) return css;
+    if(waitpid(child_pid, &status, 0) == -1){
+      css.reason = COIB_TOPPROCESS_FAILURE;
+      css.os = errno;
+      return css;
+    }
+    if(err_size != 0) {
+      css.reason = COIB_TOPPROCESS_FAILURE;
+      css.os = err;
+      return css;
+    }
     if(WIFEXITED(status)){
       css.reason = COIB_SUBPROCESS_FINISHED;
       css.os = WEXITSTATUS(status);
