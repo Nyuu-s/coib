@@ -47,26 +47,26 @@ int coib__read_file(char* path, char* buf, size_t n);
 
 #define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
 typedef enum COIB_EXIT_REASON {
-  COIB_RUN_OK,
-  COIB_RUN_INTERRUPTED,
+  COIB_SUBPROCESS_FINISHED,
+  COIB_SUBPROCESS_KILLED,
   COIB_RUN_FAILURE,
 }COIB_EXIT_REASON;
 
-typedef struct CoibRunStatus{
+typedef struct CoibSubprocessStatus{
   COIB_EXIT_REASON reason;
   uint8_t coib;
   uint32_t os;
-} CoibRunStatus;
+} CoibSubprocessStatus;
 
-CoibRunStatus coib__run(char* bin, char* arr[]) {
+CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
 
-  CoibRunStatus crs = {.reason=COIB_RUN_OK, .coib=COIB_PRC_OK, .os=0};
+  CoibSubprocessStatus css = (CoibSubprocessStatus){.reason=COIB_SUBPROCESS_FINISHED, .coib=COIB_PRC_OK, .os=0};
   pid_t child_pid = fork();
   int status;
   if(child_pid == -1){
     printf("ERROR: Failed to create child process");
-    crs = { .reason=COIB_RUN_FAILURE, .coib = COIB_PRC_ERROR, .os = errno};
-    return crs;
+    css = (CoibSubprocessStatus){ .reason=COIB_RUN_FAILURE, .coib = COIB_PRC_ERROR, .os = errno};
+    return css;
   }
   if(child_pid == 0) {
     printf("\texecvp: %s", bin);
@@ -80,19 +80,21 @@ CoibRunStatus coib__run(char* bin, char* arr[]) {
   
     status = execvp(bin, arr);
     perror("execvp failed");
-    crs = {.reason=COIB_RUN_FAILURE, .coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
-    return crs;
+    css = {.reason=COIB_RUN_FAILURE, .coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
+    return css;
    }
    else {
     waitpid(child_pid, &status, 0);
     printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
-    if(!(WIFEXITED(status) && WEXITSTATUS(status) == 0)){
-        printf("ERROR: child process aborted!\n");
-        st.reason=COIB_RUN_OK;
-        st.os=WEXITSTATUS(status);
-        st.coib=COIB_PRC_ERROR;
+    if(WIFEXITED(status)){
+      css.reason = COIB_SUBPROCESS_FINISHED;
+      css.os = WEXITSTATUS(status);
     }
-    return crs;
+    else if (WIFSIGNALED(status)){
+      css.reason = COIB_SUBPROCESS_KILLED;
+      css.os = WTERMSIG(status);
+    }
+    return css;
    }
   
 }
