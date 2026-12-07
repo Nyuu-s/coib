@@ -1,6 +1,8 @@
 #ifndef COIB_H_
 #define COIB_H_
 
+#include <cstdint>
+#include <cstdlib>
 #ifndef COIB_CC
 #define COIB_CC "cc"
 #endif
@@ -45,16 +47,17 @@ int coib__read_file(char* path, char* buf, size_t n);
 
 #define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
 
-
+struct CoibRunStatus{
+  uint8_t coib;
+  uint32_t os;
+} CoibRunStatus;
 
 int coib__run(char* bin, char* arr[]) {
-  printf("Creating another process using fork()...\n");
-
    pid_t child_pid = fork();
-
+  int status;
    if(child_pid == -1){
     printf("ERROR: Failed to create child process");
-    return COIB_PRC_ERROR;
+    return (CoibRunStatus){.coib = COIB_PRC_ERROR, .os = errno};
   }
    if(child_pid == 0) {
     printf("\texecvp: %s", bin);
@@ -66,29 +69,31 @@ int coib__run(char* bin, char* arr[]) {
     }
     printf("\n");
   
-    int status = execvp(bin, arr);
+    status = execvp(bin, arr);
     perror("execvp");
-    return status;
+    return (CoibRunStatus){.coib=COIB_PRC_ERROR, .os=WEXITSTATUS(status)};
    }
    else {
-     int status;
+    CoibRunStatus st = {.coib=COIB_PRC_ERROR, .os=0};
     waitpid(child_pid, &status, 0);
     printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
     if(!(WIFEXITED(status) && WEXITSTATUS(status) == 0)){
         printf("ERROR: child process aborted!\n");
+        st.os=WEXITSTATUS(status);
+        st.coib=COIB_PRC_ERROR;
     }
-    return status;
+    return st;
    }
   
 }
 
-int coib__mkdir(char* path){
+uint8_t coib__mkdir(char* path){
     if (mkdir(path, 0755) == 0 || errno == EEXIST) return COIB_PRC_OK;
     perror(path);
     return COIB_PRC_ERROR;
 }
 
-int coib__write_file(char* path, char* text){
+uint8_t coib__write_file(char* path, char* text){
     printf("attempt to create file with %s\n", path);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return COIB_PRC_ERROR; }
@@ -97,17 +102,16 @@ int coib__write_file(char* path, char* text){
     if (!ok) perror(path);
     return ok ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
-int coib__file_exists(char* path){
 
+uint8_t coib__file_exists(char* path){
   printf("Checking file exists %s \n", path);
-  return access(path, F_OK) == 0 ? COIB_PRC_OK : COIB_PRC_ERROR;
+  return access(path, F_OK) == 0;
 }
 
-int coib__read_file(char* path, char* buf, size_t n){
+uint8_t coib__read_file(char* path, char* buf, size_t n){
   printf("trying to open and read %s\n", path);
   FILE* file = fopen(path, "rb");
   if(!file) return COIB_PRC_ERROR;
-
   printf("open succeed, trying to read %s\n", path);
   int count = fread(buf, sizeof(char), n, file);
   buf[count] = '\0';
@@ -115,20 +119,21 @@ int coib__read_file(char* path, char* buf, size_t n){
   return COIB_PRC_OK;
 }
 
-int coib__remove_file(char* path){
+uint8_t coib__remove_file(char* path){
   printf("trying to remove: %s\n", path);
   if (unlink(path) == 0 || errno == ENOENT) return COIB_PRC_OK;
   return COIB_PRC_ERROR;
 }
 
-uint64_t coib__get_mtime_file(char* path){
+uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
   struct stat st;
   if (stat(path, &st) == -1) { 
     perror("Failed to get mtime");
-    return 0;
+    return COIB_PRC_ERROR;
   }
   uint64_t res = (uint64_t)st.st_mtim.tv_sec;
-  return res * 1000000000 + st.st_mtim.tv_nsec;
+  *nanotime = res * 1000000000 + st.st_mtim.tv_nsec;
+  return COIB_PRC_OK;
 }
 
 #endif
@@ -170,7 +175,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 }
 
 #endif
-// #define COIB_LAUNCHER
+#define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
@@ -211,14 +216,13 @@ int main(int agrc, char** argv){
       }
   }
   
-  printf("did i trigger a rebuild?\n");
   int retcode = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   if(retcode != 0) {
     printf("ERROR: Something went wrong when runing the compiled <%s>\n", COIB_USER_SRC);
-    return COIB_PRC_ERROR;
+    return 1;
   }
   printf("Succesfully ran <%s>\n", COIB_USER_BIN);
-  return COIB_PRC_OK;
+  return 0;
 }
 
 
