@@ -23,6 +23,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <string.h>
 
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
@@ -163,8 +164,9 @@ uint8_t coib__read_file(char* path, char* buf, size_t n){
   if(!file) return COIB_PRC_ERROR;
   printf("open succeed, trying to read %s\n", path);
   int count = fread(buf, sizeof(char), n, file);
-  buf[count] = '\0';
+  buf[count-1] = '\0';
   printf("read succeed %d bytes, buf: %s\n",count, buf);
+  fclose(file);
   return COIB_PRC_OK;
 }
 
@@ -198,7 +200,6 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   char buf[2048];
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
-  printf("buf:%s\n", buf);
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return COIB_PRC_ERROR;
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return COIB_PRC_ERROR;
@@ -207,14 +208,19 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
 
 int coib__init(char** argv, int argc, char* user_script_path){
   
-  if(argc <= 0) return COIB_PRC_ERROR;
+  if(argc <= 0) return 1;
   
   //check if launcher exists
   if(!coib__file_exists(COIB_LAUNCHER_NAME)) {
+      //TODO extract the binary name from argv[0] correctly
+      if(strcmp(argv[0], COIB_COIB_LAUNCHER_NAME) {
+        printf("WARNING: The bootstrap binary and the launcher must have different names!);
+        _exit(1);
+      }
       int rc = coib__generate_launcher(argv[0], user_script_path);
       if(rc != COIB_PRC_OK) return COIB_PRC_ERROR;
-      CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME);
-      return css.os;
+      CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME); 
+      _exit(css.os);
   }
 
   return 0;
@@ -237,8 +243,11 @@ int coib__remove_inital_bootstrap(){
 int coib__compile_user_builder(){
 
     CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(css.reason == COIB_SUBPROCESS_FINISHED) return css.os;
-    return 1;
+    if(css.reason == COIB_SUBPROCESS_FINISHED && css.os != 0){
+      printf("Failed to compile user project!\n");
+      _exit(css.os);
+    }
+    return 0;
 }
 
 int main(int agrc, char** argv){
@@ -252,7 +261,7 @@ int main(int agrc, char** argv){
   //coib_dir exists, but user bin doesn't --rebuild & launch
   //all exists but are outdated           --rebuild & launch
   if(coib__file_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
-    if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+    // if(coib__mkdir(COIB_DIR) == COIB_PRC_OK) printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
     coib__compile_user_builder();
   }
   else {
@@ -262,14 +271,14 @@ int main(int agrc, char** argv){
       coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
       coib__get_mtime_file(COIB_HEADER, &header_mtime); 
       if(bin_mtime < src_mtime || bin_mtime < header_mtime){
-        coib__compile_user_builder();
+        coib__compile_user_builder(); 
       }
   }
   
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Succesfully ran <%s> ended with code:%lu\n", COIB_USER_BIN, css.os );
+      printf("Finished running <%s>. Ended with code: %llu\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
@@ -281,7 +290,7 @@ int main(int agrc, char** argv){
       return 1;
     }
   }
-  return 0;
+  return css.os;
 }
 
 
