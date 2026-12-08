@@ -15,6 +15,7 @@
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
 #define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)128
 
+
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,10 @@
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
 #define COIB_INIT(argc, argv) coib__init((argv), (argc), __FILE__)
+#define COIB_LOG(text, ...) if(IS_DEBUG) printf(text, __VA_ARGS__)
+
+static uint8_t IS_DEBUG = 0;
+
 
 int coib__init(char** argv, int argc, char* user_script_path);
 
@@ -306,7 +311,10 @@ int coib__compile_user_builder(){
 }
 
 int main(int agrc, char** argv){
-  printf("Starting launcher!\n");
+  char* env = getenv("COIB_DEBUG"); 
+  IS_DEBUG = (env != NULL && strcmp(env, "0") != 0);
+
+  COIB_LOG("Starting launcher!\n", "");
   //remove inital bootstraped binary
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
     printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
@@ -336,7 +344,7 @@ int main(int agrc, char** argv){
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Finished running <%s>. Ended with code: %U\n", COIB_USER_BIN, css.os );
+      printf("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
