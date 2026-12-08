@@ -353,6 +353,11 @@ int main(int argc, char** argv){
       }
   }
   char** user_args = calloc(argc+1, sizeof(char*));
+  if(user_args == NULL){
+    COIB_LOG_ERROR("Failed to allocate user agrument array\n")
+    exit(1);
+  }
+
   user_args[0] = COIB_USER_BIN;
 
   int i=0;
@@ -363,7 +368,7 @@ int main(int argc, char** argv){
   user_args[i] = NULL;
 
 
-  CoibSubprocessStatus css = coib__run(COIB_USER_BIN, user_args); //todo add arguments , argv[1..n]
+  CoibSubprocessStatus css = coib__run(COIB_USER_BIN, user_args); 
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
       COIB_LOG_DEBUG("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
