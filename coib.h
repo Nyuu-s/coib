@@ -13,6 +13,7 @@
 #define COIB_USER_BIN    COIB_DIR "/builder"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
+#define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)128
 
 #include <unistd.h>
 #include <stdio.h>
@@ -38,7 +39,7 @@ uint8_t coib__remove_file(char* path);
 uint8_t coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-#define COIB_IMPLEMENTATION
+// #define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -211,9 +212,13 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return 1;
 
-  char buf[2048];
+  char buf[COIB_LAUNCHER_CONTENT_MAX_LENGTH];
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
-  int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
+  size_t size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
+  if(size >= COIB_LAUNCHER_CONTENT_MAX_LENGTH) {
+    printf("ERROR: file content for %s needs at least %llu bytes but the buffer is %llu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
+    return 1;
+  }
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { printf("Failed to generate the launcher\n"); return 1;}
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
@@ -329,7 +334,7 @@ int main(int agrc, char** argv){
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Finished running <%s>. Ended with code: %lu\n", COIB_USER_BIN, css.os );
+      printf("Finished running <%s>. Ended with code: %U\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
