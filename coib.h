@@ -213,7 +213,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
-  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) return 1;
+  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { printf("Failed to generate the launcher\n"); exit(1);}
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
   return 0;
 }
