@@ -1,7 +1,6 @@
 #ifndef COIB_H_
 #define COIB_H_
 
-#include <cstdint>
 #ifndef COIB_CC
 #define COIB_CC "cc"
 #endif
@@ -145,7 +144,6 @@ uint8_t coib__basename(char* path, char** out_name){
   char* copy = strdup(path);
   *out_name = basename(copy);
   if(strncmp(*out_name, "/", 1) == 0 || strncmp(*out_name, "..", 2) == 0 || strncmp(*out_name, ".", 1) == 0) res = COIB_PRC_ERROR;
-  free(copy);
   return res;
 
 
