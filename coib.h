@@ -13,7 +13,7 @@
 #define COIB_USER_BIN    COIB_DIR "/builder"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
-#define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)128
+#define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)1024
 
 
 #include <unistd.h>
@@ -36,7 +36,7 @@
 #define COIB_MSG_DEBUG "DEBUG: "
 #define COIB_LOG_DEBUG(...) do {if(coib__is_debug) printf(COIB_MSG_DEBUG __VA_ARGS__);} while(0)
 #define COIB_LOG_WARN(...)  do {printf(COIB_MSG_WARN __VA_ARGS__);} while(0)
-#define COIB_LOG_ERROR(...) do {printf(COIB_MSG_ERROR __VA_ARGS__);} while(0)
+#define COIB_LOG_ERROR(...) do {fprintf(stderr, COIB_MSG_ERROR __VA_ARGS__);} while(0)
 #define COIB_LOG_INFO(...)  do {printf(COIB_MSG_INFO __VA_ARGS__);} while(0)
 #define COIB_LOG(...)  do {printf(__VA_ARGS__);} while(0)
 
@@ -56,7 +56,7 @@ uint8_t coib__read_file(char* path, char* buf, size_t n);
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 //shared layer
-void set_is_debug(){
+void coib__set_is_debug(){
   char* env = getenv("COIB_DEBUG"); 
   coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
 }
@@ -237,7 +237,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   size_t size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   if(size >= COIB_LAUNCHER_CONTENT_MAX_LENGTH) {
-    COIB_LOG_ERROR("file content for %s needs at least %llu bytes but the buffer is %llu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
+    COIB_LOG_ERROR("file content for %s needs at least %zu bytes but the buffer is %zu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
     return 1;
   }
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
@@ -248,7 +248,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
 
 int coib__init(char** argv, int argc, char* user_script_path){
   if(argc <= 0) return 1;
-  set_is_debug();
+  coib__set_is_debug();
   char* base;
   if(coib__basename(argv[0], &base) != COIB_PRC_ERROR) {
     if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
@@ -325,9 +325,9 @@ int coib__compile_user_builder(){
     return 0;
 }
 
-int main(int agrc, char** argv){
-  set_is_debug();
-  COIB_LOG_INFO("Starting launcher!\n");
+int main(int argc, char** argv){
+  coib__set_is_debug();
+  COIB_LOG_DEBUG("Starting launcher!\n");
   //remove inital bootstraped binary
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
     COIB_LOG_WARN("Failed to remove inital bootstraped binary. skipping...\n");
@@ -341,7 +341,6 @@ int main(int agrc, char** argv){
       coib__compile_user_builder();
   } else {
       uint64_t bin_mtime, src_mtime, header_mtime;
-      //TODO check errors on mtime retrival
       uint8_t c1 = coib__get_mtime_file(COIB_USER_BIN, &bin_mtime);
       uint8_t c2 = coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
       uint8_t c3 = coib__get_mtime_file(COIB_HEADER, &header_mtime); 
@@ -353,11 +352,21 @@ int main(int agrc, char** argv){
         coib__compile_user_builder(); 
       }
   }
-  
-  CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
+  char** user_args = calloc(argc+1, sizeof(char*));
+  user_args[0] = COIB_USER_BIN;
+
+  int i=0;
+  for(i=1; i<argc; ++i){
+    user_args[i] = argv[i];
+    COIB_LOG_DEBUG("arg%d <%s>\n" ,i, user_args[i]);
+  }
+  user_args[i] = NULL;
+
+
+  CoibSubprocessStatus css = coib__run(COIB_USER_BIN, user_args); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      COIB_LOG_INFO("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
+      COIB_LOG_DEBUG("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
