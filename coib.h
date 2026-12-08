@@ -219,6 +219,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
 }
 
 int coib__init(char** argv, int argc, char* user_script_path){
+  if(argc <= 0) return 1;
   char* base;
   if(coib__basename(argv[0], &base) != COIB_PRC_ERROR) {
     if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
@@ -233,7 +234,6 @@ int coib__init(char** argv, int argc, char* user_script_path){
 
     printf("WARNING: Couldn't retrieve basename of %s thus couldn't verify it isn't equal to %s\n", argv[0], COIB_LAUNCHER_NAME);
   }
-  if(argc <= 0) return 1;
   
   //is initial boostrap phase or should we run the rebuild checks ?
   if(!coib__path_exists(COIB_LAUNCHER_NAME)) {
