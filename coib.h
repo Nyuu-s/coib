@@ -39,7 +39,7 @@ uint8_t coib__remove_file(char* path);
 uint8_t coib__read_file(char* path, char* buf, size_t n);
 #endif /* COIB_H_ */
 
-// #define COIB_IMPLEMENTATION
+#define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 
@@ -129,7 +129,8 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     }
     else if (WIFSIGNALED(status)){
       css.reason = COIB_SUBPROCESS_KILLED;
-      css.os = WTERMSIG(status);
+      // shell convention for signal interrupted process exit codes
+      css.os = 128 + WTERMSIG(status); 
     }else{
       css.reason = COIB_TOPPROCESS_FAILURE;
       css.os = 1;
