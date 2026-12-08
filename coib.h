@@ -189,6 +189,7 @@ uint8_t coib__remove_file(char* path){
 
 uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
   struct stat st;
+  printf("retrieve mtime for: %s\n",path);
   if (stat(path, &st) == -1) { 
     perror("Failed to get mtime");
     return COIB_PRC_ERROR;
@@ -249,6 +250,12 @@ int coib__init(char** argv, int argc, char* user_script_path){
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
+    if(coib__path_exists(COIB_DIR) == COIB_PRC_ERROR){
+      printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+      coib__mkdir(COIB_DIR);
+      return COIB_PRC_OK;
+    }
+  
   if(coib__path_exists(COIB_INITIAL_BOOSTRAP_LOCATION) != COIB_PRC_OK) return COIB_PRC_OK; // nothing to delete
 
   char buf[2048];
@@ -278,11 +285,7 @@ int main(int agrc, char** argv){
   //coib_dir exists, but user bin doesn't --rebuild & launch
   //all exists but are outdated           --rebuild & launch
   if(coib__path_exists(COIB_USER_BIN) == COIB_PRC_ERROR){
-    if(coib__path_exists(COIB_DIR) == COIB_PRC_ERROR){
-      printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
-      coib__mkdir(COIB_DIR);
-    }
-  
+    
       coib__compile_user_builder();
   } else {
       uint64_t bin_mtime, src_mtime, header_mtime;
