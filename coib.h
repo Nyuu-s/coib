@@ -30,9 +30,9 @@
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
 #define COIB_INIT(argc, argv) coib__init((argv), (argc), __FILE__)
-#define COIB_LOG(text, ...) if(IS_DEBUG) printf(text, __VA_ARGS__)
+#define COIB_LOG(...) do {if(coib__is_debug) printf(__VA_ARGS__);} while(0)
 
-static uint8_t IS_DEBUG = 0;
+static uint8_t coib__is_debug = 0;
 
 
 int coib__init(char** argv, int argc, char* user_script_path);
@@ -47,6 +47,13 @@ uint8_t coib__read_file(char* path, char* buf, size_t n);
 // #define COIB_IMPLEMENTATION
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
+//shared layer
+void set_is_debug(){
+  char* env = getenv("COIB_DEBUG"); 
+  coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
+}
+
+//platform layer
 
 #define COIB_PRC_OK 1
 #define COIB_PRC_ERROR 0
@@ -234,6 +241,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
 
 int coib__init(char** argv, int argc, char* user_script_path){
   if(argc <= 0) return 1;
+  set_is_debug();
   char* base;
   if(coib__basename(argv[0], &base) != COIB_PRC_ERROR) {
     if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
@@ -311,10 +319,8 @@ int coib__compile_user_builder(){
 }
 
 int main(int agrc, char** argv){
-  char* env = getenv("COIB_DEBUG"); 
-  IS_DEBUG = (env != NULL && strcmp(env, "0") != 0);
-
-  COIB_LOG("Starting launcher!\n", "");
+  set_is_debug();
+  COIB_LOG("Starting launcher!\n");
   //remove inital bootstraped binary
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
     printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
