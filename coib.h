@@ -220,15 +220,19 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
 
 int coib__init(char** argv, int argc, char* user_script_path){
   char* base;
-  coib__basename(argv[0], &base);
-  if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
-    printf("WARNING: The bootstrap binary and the launcher must have different names!\n");
-    printf("\t--> cc <your scrip> -o <bootstrap>\n");
-    printf("\t--> ./<bootstrap> : generates <launcher> and deletes <bootstrap>\n");
-    printf("\tTherefor they can't share a name\n");
-    exit(1);
-  }
+  if(coib__basename(argv[0], &base) != COIB_PRC_ERROR) {
+    if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
+      printf("WARNING: The bootstrap binary and the launcher must have different names!\n");
+      printf("\t--> cc <your scrip> -o <bootstrap>\n");
+      printf("\t--> ./<bootstrap> : generates <launcher> and deletes <bootstrap>\n");
+      printf("\tTherefor they can't share a name\n");
+      exit(1);
+    }
 
+  }else {
+
+    printf("WARNING: Couldn't retrieve basename of %s thus couldn't verify it isn't equal to %s\n", argv[0], COIB_LAUNCHER_NAME);
+  }
   if(argc <= 0) return 1;
   
   //is initial boostrap phase or should we run the rebuild checks ?
