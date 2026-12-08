@@ -312,9 +312,13 @@ int main(int agrc, char** argv){
   } else {
       uint64_t bin_mtime, src_mtime, header_mtime;
       //TODO check errors on mtime retrival
-      coib__get_mtime_file(COIB_USER_BIN, &bin_mtime);
-      coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
-      coib__get_mtime_file(COIB_HEADER, &header_mtime); 
+      uint8_t c1 = coib__get_mtime_file(COIB_USER_BIN, &bin_mtime);
+      uint8_t c2 = coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
+      uint8_t c3 = coib__get_mtime_file(COIB_HEADER, &header_mtime); 
+      if(c1 == COIB_PRC_ERROR || c2 == COIB_PRC_ERROR || c3 == COIB_PRC_ERROR) {
+        printf("No mtime comparison possible, aborting..\n");
+        exit(1);
+      }
       if(bin_mtime < src_mtime || bin_mtime < header_mtime){
         coib__compile_user_builder(); 
       }
