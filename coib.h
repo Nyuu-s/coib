@@ -78,6 +78,15 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     return css;
   }
 
+    printf("\texecvp: %s", bin);
+    int i = 0;
+    for (;;) {
+      if  (arr == NULL || arr[i] == NULL) break;
+      printf(" %s ", arr[i]);
+      i++;
+    }
+    printf("\n");
+
   pid_t child_pid = fork();
   if(child_pid == -1){
     int err =errno;
@@ -90,14 +99,7 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   }
   if(child_pid == 0) {
     close(file_descs[0]);
-    printf("\texecvp: %s", bin);
-    int i = 0;
-    for (;;) {
-      if  (arr == NULL || arr[i] == NULL) break;
-      printf(" %s ", arr[i]);
-      i++;
-    }
-    printf("\n");
+
   
     status = execvp(bin, arr);
     int err = errno;
