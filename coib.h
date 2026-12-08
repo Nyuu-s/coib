@@ -30,7 +30,15 @@
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
 #define COIB_INIT(argc, argv) coib__init((argv), (argc), __FILE__)
-#define COIB_LOG(...) do {if(coib__is_debug) printf(__VA_ARGS__);} while(0)
+#define COIB_MSG_WARN "WARNING: "
+#define COIB_MSG_ERROR "ERROR: "
+#define COIB_MSG_INFO "INFO: "
+#define COIB_MSG_DEBUG "DEBUG: "
+#define COIB_LOG_DEBUG(...) do {if(coib__is_debug) printf(COIB_MSG_DEBUG __VA_ARGS__);} while(0)
+#define COIB_LOG_WARN(...)  do {printf(COIB_MSG_WARN __VA_ARGS__);} while(0)
+#define COIB_LOG_ERROR(...) do {printf(COIB_MSG_ERROR __VA_ARGS__);} while(0)
+#define COIB_LOG_INFO(...)  do {printf(COIB_MSG_INFO __VA_ARGS__);} while(0)
+#define COIB_LOG(...)  do {printf(__VA_ARGS__);} while(0)
 
 static uint8_t coib__is_debug = 0;
 
@@ -90,19 +98,20 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     return css;
   }
 
-    printf("\texecvp: %s", bin);
+  if(coib__is_debug) {
+    COIB_LOG_DEBUG("\texecvp: %s", bin);
     int i = 0;
     for (;;) {
       if  (arr == NULL || arr[i] == NULL) break;
-      printf(" %s ", arr[i]);
+        COIB_LOG(" %s ", arr[i]);
       i++;
     }
-    printf("\n");
-
+    COIB_LOG("\n");
+  }
   pid_t child_pid = fork();
   if(child_pid == -1){
     int err =errno;
-    printf("ERROR: Failed to create child process\n");
+    COIB_LOG_ERROR("Failed to create child process\n");
     close(file_descs[0]);
     close(file_descs[1]);
     css.reason=COIB_TOPPROCESS_FAILURE;
@@ -139,7 +148,7 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
     if(WIFEXITED(status)){
       css.reason = COIB_SUBPROCESS_FINISHED;
       css.os = WEXITSTATUS(status);
-      printf("Child process terminated with status %d.\n", WEXITSTATUS(status));
+      COIB_LOG_DEBUG("Child process terminated with status %d.\n", WEXITSTATUS(status));
     }
     else if (WIFSIGNALED(status)){
       css.reason = COIB_SUBPROCESS_KILLED;
@@ -171,7 +180,7 @@ uint8_t coib__mkdir(char* path){
 }
 
 uint8_t coib__write_file(char* path, char* text){
-    printf("attempt to create file with %s\n", path);
+    COIB_LOG_DEBUG("attempt to create file with %s\n", path);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return COIB_PRC_ERROR; }
     int ok = fputs(text, f) >= 0;
@@ -182,31 +191,29 @@ uint8_t coib__write_file(char* path, char* text){
 
 uint8_t coib__path_exists(char* path){
   uint8_t res = access(path, F_OK) == 0;
-  printf("Checking file exists %s: %s \n", path, res ? "true":"false" );
+  COIB_LOG_DEBUG("Checking file exists %s: %s \n", path, res ? "true":"false" );
   return res ;
 }
 
 uint8_t coib__read_file(char* path, char* buf, size_t n){
-  printf("trying to open and read %s\n", path);
+  COIB_LOG_DEBUG("trying to open and read %s\n", path);
   FILE* file = fopen(path, "rb");
   if(!file) return COIB_PRC_ERROR;
-  printf("open succeed, trying to read %s\n", path);
   int count = fread(buf, sizeof(char), n-1, file);
   buf[count] = '\0';
-  printf("read succeed %d bytes, buf: %s\n",count, buf);
   fclose(file);
   return COIB_PRC_OK;
 }
 
 uint8_t coib__remove_file(char* path){
-  printf("trying to remove: %s\n", path);
+  COIB_LOG_DEBUG("trying to remove: %s\n", path);
   if (unlink(path) == 0 || errno == ENOENT) return COIB_PRC_OK;
   return COIB_PRC_ERROR;
 }
 
 uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
   struct stat st;
-  printf("retrieve mtime for: %s\n",path);
+  COIB_LOG_DEBUG("retrieve mtime for: %s\n",path);
   if (stat(path, &st) == -1) { 
     perror("Failed to get mtime");
     return COIB_PRC_ERROR;
@@ -222,7 +229,7 @@ uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
 #ifdef COIB_IMPLEMENTATION
 
 uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
-  printf("generating launcher...\n");
+  COIB_LOG_INFO("generating launcher...\n");
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return 1;
 
@@ -230,11 +237,11 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   size_t size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   if(size >= COIB_LAUNCHER_CONTENT_MAX_LENGTH) {
-    printf("ERROR: file content for %s needs at least %llu bytes but the buffer is %llu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
+    COIB_LOG_ERROR("file content for %s needs at least %llu bytes but the buffer is %llu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
     return 1;
   }
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
-  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { printf("Failed to generate the launcher\n"); return 1;}
+  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { COIB_LOG_ERROR("Failed to generate the launcher\n"); return 1;}
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
   return 0;
 }
@@ -245,16 +252,16 @@ int coib__init(char** argv, int argc, char* user_script_path){
   char* base;
   if(coib__basename(argv[0], &base) != COIB_PRC_ERROR) {
     if(strcmp(base, COIB_LAUNCHER_NAME) == 0) {
-      printf("WARNING: The bootstrap binary and the launcher must have different names!\n");
-      printf("\t--> cc <your scrip> -o <bootstrap>\n");
-      printf("\t--> ./<bootstrap> : generates <launcher> and deletes <bootstrap>\n");
-      printf("\tTherefor they can't share a name\n");
+      COIB_LOG_WARN("The bootstrap binary and the launcher must have different names!\n");
+      COIB_LOG("\t--> cc <your scrip> -o <bootstrap>\n");
+      COIB_LOG("\t--> ./<bootstrap> : generates <launcher> and deletes <bootstrap>\n");
+      COIB_LOG("\tTherefor they can't share a name\n");
       exit(1);
     }
 
   }else {
 
-    printf("WARNING: Couldn't retrieve basename of %s thus couldn't verify it isn't equal to %s\n", argv[0], COIB_LAUNCHER_NAME);
+    COIB_LOG_WARN("Couldn't retrieve basename of %s thus couldn't verify it isn't equal to %s\n", argv[0], COIB_LAUNCHER_NAME);
   }
   
   //is initial boostrap phase or should we run the rebuild checks ?
@@ -277,7 +284,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 
 int coib__remove_inital_bootstrap(){
     if(coib__path_exists(COIB_DIR) == COIB_PRC_ERROR){
-      printf("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
+      COIB_LOG_WARN("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
       coib__mkdir(COIB_DIR);
       return COIB_PRC_OK;
     }
@@ -296,18 +303,18 @@ int coib__compile_user_builder(){
     switch(css.reason){
       case COIB_SUBPROCESS_FINISHED:{
             if(css.os != 0){
-            printf("Failed to compile user project!\n");
+            COIB_LOG_ERROR("Failed to compile user project!\n");
             exit(css.os);
           }
             break;
       }
       case COIB_SUBPROCESS_KILLED: {
-          printf("Process terminated while attempting to compile user builder!\n");
+          COIB_LOG_ERROR("Process terminated while attempting to compile user builder!\n");
           exit(1);
           break;
       }
       case COIB_TOPPROCESS_FAILURE: {
-          printf("Something went wrong before attempting to compile user builder!\n");
+          COIB_LOG_ERROR("Something went wrong before attempting to compile user builder!\n");
           exit(1);
       }
       default: break;
@@ -320,10 +327,10 @@ int coib__compile_user_builder(){
 
 int main(int agrc, char** argv){
   set_is_debug();
-  COIB_LOG("Starting launcher!\n");
+  COIB_LOG_INFO("Starting launcher!\n");
   //remove inital bootstraped binary
   if(coib__remove_inital_bootstrap() != COIB_PRC_OK) {
-    printf("WARNING: Failed to remove inital bootstraped binary. skipping...\n");
+    COIB_LOG_WARN("Failed to remove inital bootstraped binary. skipping...\n");
   }
 
   //coib_dir doesn't exists ?             --rebuild & launch
@@ -339,7 +346,7 @@ int main(int agrc, char** argv){
       uint8_t c2 = coib__get_mtime_file(COIB_USER_SRC, &src_mtime);
       uint8_t c3 = coib__get_mtime_file(COIB_HEADER, &header_mtime); 
       if(c1 == COIB_PRC_ERROR || c2 == COIB_PRC_ERROR || c3 == COIB_PRC_ERROR) {
-        printf("No mtime comparison possible, aborting..\n");
+        COIB_LOG_ERROR("No mtime comparison possible, aborting..\n");
         exit(1);
       }
       if(bin_mtime < src_mtime || bin_mtime < header_mtime){
@@ -350,15 +357,15 @@ int main(int agrc, char** argv){
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
+      COIB_LOG_INFO("Finished running <%s>. Ended with code: %u\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
-      printf("Subprocess has been terminated by something\n");
+      COIB_LOG_WARN("Subprocess has been terminated by something\n");
       break;
     }
     default: {
-      printf("ERROR: Something went wrong before running <%s> in the subprocess\n", COIB_USER_SRC);
+      COIB_LOG_ERROR("Something went wrong before running <%s> in the subprocess\n", COIB_USER_SRC);
       return 1;
     }
   }
