@@ -250,7 +250,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 }
 
 #endif
-// #define COIB_LAUNCHER
+#define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
@@ -271,10 +271,28 @@ int coib__remove_inital_bootstrap(){
 int coib__compile_user_builder(){
 
     CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
-    if(css.reason == COIB_SUBPROCESS_FINISHED && css.os != 0){
-      printf("Failed to compile user project!\n");
-      _exit(css.os);
+    switch(css.reason){
+      case COIB_SUBPROCESS_FINISHED:{
+            if(css.os != 0){
+            printf("Failed to compile user project!\n");
+            exit(css.os);
+          }
+            break;
+      }
+      case COIB_SUBPROCESS_KILLED: {
+          printf("Process terminated while attempting to compile user builder!\n");
+          exit(1);
+          break;
+      }
+      case COIB_TOPPROCESS_FAILURE: {
+          printf("Something went wrong before attempting to compile user builder!\n");
+          exit(1);
+      }
+      default: break;
+
+
     }
+    
     return 0;
 }
 
