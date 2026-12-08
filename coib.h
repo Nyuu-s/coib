@@ -250,7 +250,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 }
 
 #endif
-#define COIB_LAUNCHER
+// #define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
 int coib__remove_inital_bootstrap(){
@@ -328,6 +328,7 @@ int main(int agrc, char** argv){
     }
     case COIB_SUBPROCESS_KILLED:{
       printf("Subprocess has been terminated by something");
+      return 1;
       break;
     }
     default: {
