@@ -214,7 +214,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   char* content = "#define COIB_LAUNCHER\n#define COIB_USER_SRC \"%s\"\n#define COIB_HEADER \"%s\"\n#include COIB_HEADER";
   int size = snprintf(buf, sizeof(buf), content, user_script_path,__FILE__);
   if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
-  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { printf("Failed to generate the launcher\n"); exit(1);}
+  if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { printf("Failed to generate the launcher\n"); return 1;}
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
   return 0;
 }
@@ -239,7 +239,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
   //is initial boostrap phase or should we run the rebuild checks ?
   if(!coib__path_exists(COIB_LAUNCHER_NAME)) {
       int rc = coib__generate_launcher(argv[0], user_script_path);
-      if(rc != 0) return 1;
+      if(rc != 0) exit(1);
       CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME); 
      switch(css.reason){
        case COIB_SUBPROCESS_FINISHED: exit(css.os);
@@ -328,12 +328,11 @@ int main(int agrc, char** argv){
   CoibSubprocessStatus css = COIB_RUN(COIB_USER_BIN, ""); //todo add arguments , argv[1..n]
   switch(css.reason) {
     case COIB_SUBPROCESS_FINISHED:{
-      printf("Finished running <%s>. Ended with code: %llu\n", COIB_USER_BIN, css.os );
+      printf("Finished running <%s>. Ended with code: %lu\n", COIB_USER_BIN, css.os );
       break;
     }
     case COIB_SUBPROCESS_KILLED:{
-      printf("Subprocess has been terminated by something");
-      return 1;
+      printf("Subprocess has been terminated by something\n");
       break;
     }
     default: {
