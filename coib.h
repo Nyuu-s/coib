@@ -1,6 +1,7 @@
 #ifndef COIB_H_
 #define COIB_H_
 
+#include <cstdint>
 #ifndef COIB_CC
 #define COIB_CC "cc"
 #endif
@@ -10,7 +11,6 @@
 #endif
 
 #define COIB_DIR             ".coib"
-#define COIB_USER_DEPS_FILE COIB_DIR "/builder.d" 
 #define COIB_USER_BIN    COIB_DIR "/builder"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
@@ -141,10 +141,13 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
 
 uint8_t coib__basename(char* path, char** out_name){
   if(path == NULL) return COIB_PRC_ERROR;
-   char* copy = strdup(path);
-   *out_name = basename(copy);
-   if(strncmp(*out_name, "/", 1) == 0 || strncmp(*out_name, "..", 2) == 0 || strncmp(*out_name, ".", 1) == 0) return COIB_PRC_ERROR;
-   return COIB_PRC_OK;
+  uint8_t res = COIB_PRC_OK;
+  char* copy = strdup(path);
+  *out_name = basename(copy);
+  if(strncmp(*out_name, "/", 1) == 0 || strncmp(*out_name, "..", 2) == 0 || strncmp(*out_name, ".", 1) == 0) res = COIB_PRC_ERROR;
+  free(copy);
+  return res;
+
 
 }
 
