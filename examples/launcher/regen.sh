@@ -1,1 +1,0 @@
-rm coib && .coib/builder
