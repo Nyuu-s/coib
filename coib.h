@@ -54,7 +54,7 @@ typedef struct CoibSubprocessStatus{
 
 
 
-int coib__init(char** argv, int argc, char* user_script_path);
+int coib__init(char** argv, int argc, const char* user_script_path);
 
 #endif /* COIB_H_ */
 
@@ -63,6 +63,7 @@ int coib__init(char** argv, int argc, char* user_script_path);
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 //shared layer
 
+static uint8_t coib__is_debug = 0;
 static void coib__set_is_debug(){
   const char* env = getenv("COIB_DEBUG"); 
   coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
@@ -82,7 +83,6 @@ static void coib__set_is_debug(){
 #define COIB_PRC_OK 1
 #define COIB_PRC_ERROR 0
 
-static uint8_t coib__is_debug = 0;
 static CoibSubprocessStatus coib__run(const char* bin, char* const arr[]) {
   //TODO refacotr this beast into a goto cleanup 
   int status;
@@ -228,7 +228,8 @@ static uint8_t coib__get_mtime_file(const char* path, uint64_t* nanotime){
   return COIB_PRC_OK;
 }
 
-#else #error "coib: platform not supported yet"
+#else 
+#error "coib: platform not supported yet"
 #endif // __unix__
 #endif
 
