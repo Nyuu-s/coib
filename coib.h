@@ -62,6 +62,13 @@ int coib__init(char** argv, int argc, char* user_script_path);
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 //shared layer
+
+static void coib__set_is_debug(){
+  const char* env = getenv("COIB_DEBUG"); 
+  coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
+}
+
+
 //platform layer
 #if defined(__unix__)
 
@@ -159,12 +166,6 @@ static CoibSubprocessStatus coib__run(char* bin, char* const arr[]) {
    } 
   return css;
 }
-
-static void coib__set_is_debug(){
-  const char* env = getenv("COIB_DEBUG"); 
-  coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
-}
-
 
 static uint8_t coib__basename(const char* path, char** out_name){
   if(path == NULL) return COIB_PRC_ERROR;
