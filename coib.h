@@ -1,3 +1,10 @@
+//TODOS:
+//1. refacotr coib_run using goto cleanup 
+//2. defined but not used warning, make static function inline ??
+//3. strict C99 
+//4. Windows layer
+//5. COIB_FLAGS when compiling bootstrap / launcher 
+
 #ifndef COIB_H_
 #define COIB_H_
 
@@ -84,7 +91,6 @@ static void coib__set_is_debug(){
 #define COIB_PRC_ERROR 0
 
 static CoibSubprocessStatus coib__run(const char* bin, char* const arr[]) {
-  //TODO refacotr this beast into a goto cleanup 
   int status;
   int file_descs[2];
   CoibSubprocessStatus css;
