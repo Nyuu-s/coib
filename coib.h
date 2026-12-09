@@ -24,10 +24,23 @@
 #include <errno.h>
 
 
+
+typedef enum COIB_EXIT_REASON {
+  COIB_SUBPROCESS_FINISHED,
+  COIB_SUBPROCESS_KILLED,
+  COIB_TOPPROCESS_FAILURE,
+}COIB_EXIT_REASON;
+
+typedef struct CoibSubprocessStatus{
+  COIB_EXIT_REASON reason;
+  uint32_t os;
+} CoibSubprocessStatus;
+
+
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
 #define COIB_INIT(argc, argv) coib__init((argv), (argc), __FILE__)
-#define COIB_RUN(bin, ...) coib__run(bin, (char*[]){bin, __VA_ARGS__, NULL})
+#define COIB_RUN(bin, ...) coib__run(bin, (char* const[]){bin, __VA_ARGS__, NULL})
 
 #define COIB_MSG_WARN "WARNING: "
 #define COIB_MSG_ERROR "ERROR: "
@@ -63,19 +76,7 @@ int coib__init(char** argv, int argc, char* user_script_path);
 #define COIB_PRC_ERROR 0
 
 static uint8_t coib__is_debug = 0;
-
-typedef enum COIB_EXIT_REASON {
-  COIB_SUBPROCESS_FINISHED,
-  COIB_SUBPROCESS_KILLED,
-  COIB_TOPPROCESS_FAILURE,
-}COIB_EXIT_REASON;
-
-typedef struct CoibSubprocessStatus{
-  COIB_EXIT_REASON reason;
-  uint32_t os;
-} CoibSubprocessStatus;
-
-static CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
+static CoibSubprocessStatus coib__run(char* bin, char* const arr[]) {
   //TODO refacotr this beast into a goto cleanup 
   int status;
   int file_descs[2];
@@ -160,12 +161,12 @@ static CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
 }
 
 static void coib__set_is_debug(){
-  char* env = getenv("COIB_DEBUG"); 
+  const char* env = getenv("COIB_DEBUG"); 
   coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
 }
 
 
-static uint8_t coib__basename(char* path, char** out_name){
+static uint8_t coib__basename(const char* path, char** out_name){
   if(path == NULL) return COIB_PRC_ERROR;
   uint8_t res = COIB_PRC_OK;
   char* copy = strdup(path);
@@ -176,13 +177,13 @@ static uint8_t coib__basename(char* path, char** out_name){
 
 }
 
-static uint8_t coib__mkdir(char* path){
+static uint8_t coib__mkdir(const char* path){
     if (mkdir(path, 0755) == 0 || errno == EEXIST ) return COIB_PRC_OK;
     perror(path);
     return COIB_PRC_ERROR;
 }
 
-static uint8_t coib__write_file(char* path, char* text){
+static uint8_t coib__write_file(const char* path, const char* text){
     COIB_LOG_DEBUG("attempt to create file with %s\n", path);
     FILE *f = fopen(path, "wb");
     if (!f) { perror(path); return COIB_PRC_ERROR; }
@@ -192,13 +193,13 @@ static uint8_t coib__write_file(char* path, char* text){
     return ok ? COIB_PRC_OK : COIB_PRC_ERROR;
 }
 
-static uint8_t coib__path_exists(char* path){
+static uint8_t coib__path_exists(const char* path){
   uint8_t res = access(path, F_OK) == 0;
   COIB_LOG_DEBUG("Checking file exists %s: %s \n", path, res ? "true":"false" );
   return res ;
 }
 
-static uint8_t coib__read_file(char* path, char* buf, size_t n){
+static uint8_t coib__read_file(const char* path, char* buf, size_t n){
   COIB_LOG_DEBUG("trying to open and read %s\n", path);
   FILE* file = fopen(path, "rb");
   if(!file) return COIB_PRC_ERROR;
@@ -208,13 +209,13 @@ static uint8_t coib__read_file(char* path, char* buf, size_t n){
   return COIB_PRC_OK;
 }
 
-static uint8_t coib__remove_file(char* path){
+static uint8_t coib__remove_file(const char* path){
   COIB_LOG_DEBUG("trying to remove: %s\n", path);
   if (unlink(path) == 0 || errno == ENOENT) return COIB_PRC_OK;
   return COIB_PRC_ERROR;
 }
 
-static uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
+static uint8_t coib__get_mtime_file(const char* path, uint64_t* nanotime){
   struct stat st;
   COIB_LOG_DEBUG("retrieve mtime for: %s\n",path);
   if (stat(path, &st) == -1) { 
