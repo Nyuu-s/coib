@@ -16,9 +16,9 @@
 #define COIB_LAUNCHER_NAME    "coib"
 #endif
 
-#define COIB_DIR             ".coib"
-#define COIB_USER_BIN    COIB_DIR "/builder"
+#define COIB_DIR             ".coibdir"
 #define COIB_LAUNCHER_SRC    COIB_DIR "/launcher.c"
+#define COIB_USER_BIN   COIB_DIR "/coib_bootstraped"
 #define COIB_INITIAL_BOOSTRAP_LOCATION COIB_DIR "/IBL"
 #define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)1024
 
@@ -254,7 +254,7 @@ static uint8_t coib__generate_launcher( const char* inital_binary_name, const ch
     COIB_LOG_ERROR("file content for %s needs at least %zu bytes but the buffer is %zu bytes\n", COIB_LAUNCHER_SRC, size+1, COIB_LAUNCHER_CONTENT_MAX_LENGTH);
     return 1;
   }
-  if(coib__write_file(".coib/.gitignore", "*") != COIB_PRC_OK) return 1;
+  if(coib__write_file( COIB_DIR "/.gitignore", "*") != COIB_PRC_OK) return 1;
   if(coib__write_file(COIB_LAUNCHER_SRC, buf) != COIB_PRC_OK) { COIB_LOG_ERROR("Failed to generate the launcher\n"); return 1;}
   if(coib__write_file(COIB_INITIAL_BOOSTRAP_LOCATION, inital_binary_name) != COIB_PRC_OK) return 1;
   return 0;
@@ -282,7 +282,7 @@ int coib__init(char** argv, int argc, const char* user_script_path){
   if(!coib__path_exists(COIB_LAUNCHER_NAME)) {
       int rc = coib__generate_launcher(argv[0], user_script_path);
       if(rc != 0) exit(1);
-      CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o",COIB_LAUNCHER_NAME); 
+      CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_LAUNCHER_SRC,"-I.", "-o", COIB_LAUNCHER_NAME); 
      switch(css.reason){
        case COIB_SUBPROCESS_FINISHED: exit(css.os);
        default:   exit(1);
