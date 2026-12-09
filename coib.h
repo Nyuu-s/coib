@@ -45,7 +45,7 @@ static uint8_t coib__is_debug = 0;
 
 int coib__init(char** argv, int argc, char* user_script_path);
 
-uint8_t coib__generate_launcher();
+uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path);
 uint8_t coib__path_exists(char* path);
 uint8_t coib__mkdir(char* path);
 uint8_t coib__remove_file(char* path);
@@ -354,7 +354,7 @@ int main(int argc, char** argv){
   }
   char** user_args = calloc(argc+1, sizeof(char*));
   if(user_args == NULL){
-    COIB_LOG_ERROR("Failed to allocate user agrument array\n")
+    COIB_LOG_ERROR("Failed to allocate user agrument array\n");
     exit(1);
   }
 
