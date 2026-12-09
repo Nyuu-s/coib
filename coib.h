@@ -16,16 +16,13 @@
 #define COIB_LAUNCHER_CONTENT_MAX_LENGTH (size_t)1024
 
 
-#include <unistd.h>
-#include <stdio.h>
+//c std lib dependency
 #include <stdlib.h>
 #include <stdint.h>
-#include <fcntl.h> 
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <libgen.h>
-#include <errno.h>
+#include <stdio.h>
 #include <string.h>
+#include <errno.h>
+
 
 //let user call COIB_INIT(argv, argc) instead of having to pass his current script inital_binary_name
 //script path is used by launcher to recompile userscript when outdated
@@ -56,12 +53,15 @@ uint8_t coib__read_file(char* path, char* buf, size_t n);
 
 #if defined(COIB_IMPLEMENTATION) || defined(COIB_LAUNCHER)
 //shared layer
-void coib__set_is_debug(){
-  char* env = getenv("COIB_DEBUG"); 
-  coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
-}
-
 //platform layer
+#if defined(__unix__)
+
+//c posix dependency
+#include <unistd.h>
+#include <fcntl.h> 
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <libgen.h>
 
 #define COIB_PRC_OK 1
 #define COIB_PRC_ERROR 0
@@ -162,6 +162,12 @@ CoibSubprocessStatus coib__run(char* bin, char* arr[]) {
   return css;
 }
 
+void coib__set_is_debug(){
+  char* env = getenv("COIB_DEBUG"); 
+  coib__is_debug = (env != NULL && strcmp(env, "0") != 0);
+}
+
+
 uint8_t coib__basename(char* path, char** out_name){
   if(path == NULL) return COIB_PRC_ERROR;
   uint8_t res = COIB_PRC_OK;
@@ -223,6 +229,7 @@ uint8_t coib__get_mtime_file(char* path, uint64_t* nanotime){
   return COIB_PRC_OK;
 }
 
+#endif // __unix__
 #endif
 
 // #define COIB_IMPLEMENTATION
