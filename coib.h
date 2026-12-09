@@ -228,6 +228,7 @@ static uint8_t coib__get_mtime_file(const char* path, uint64_t* nanotime){
   return COIB_PRC_OK;
 }
 
+#else #error "coib: platform not supported yet"
 #endif // __unix__
 #endif
 
