@@ -83,7 +83,7 @@ static void coib__set_is_debug(){
 #define COIB_PRC_ERROR 0
 
 static uint8_t coib__is_debug = 0;
-static CoibSubprocessStatus coib__run(char* bin, char* const arr[]) {
+static CoibSubprocessStatus coib__run(const char* bin, char* const arr[]) {
   //TODO refacotr this beast into a goto cleanup 
   int status;
   int file_descs[2];
@@ -235,7 +235,7 @@ static uint8_t coib__get_mtime_file(const char* path, uint64_t* nanotime){
 // #define COIB_IMPLEMENTATION
 #ifdef COIB_IMPLEMENTATION
 
-uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path) {
+static uint8_t coib__generate_launcher( const char* inital_binary_name, const char* user_script_path) {
   COIB_LOG_INFO("generating launcher...\n");
   
   if(coib__mkdir(COIB_DIR) != COIB_PRC_OK) return 1;
@@ -253,7 +253,7 @@ uint8_t coib__generate_launcher(char* inital_binary_name, char* user_script_path
   return 0;
 }
 
-int coib__init(char** argv, int argc, char* user_script_path){
+int coib__init(char** argv, int argc, const char* user_script_path){
   if(argc <= 0) return 1;
   coib__set_is_debug();
   char* base;
@@ -289,7 +289,7 @@ int coib__init(char** argv, int argc, char* user_script_path){
 // #define COIB_LAUNCHER
 #ifdef COIB_LAUNCHER
 
-int coib__remove_inital_bootstrap(){
+static int coib__remove_inital_bootstrap(){
     if(coib__path_exists(COIB_DIR) == COIB_PRC_ERROR){
       COIB_LOG_WARN("Missing <%s> directory detected, recreating it.\n", COIB_DIR);
       coib__mkdir(COIB_DIR);
@@ -304,7 +304,7 @@ int coib__remove_inital_bootstrap(){
   return coib__remove_file(COIB_INITIAL_BOOSTRAP_LOCATION);
 }
 
-int coib__compile_user_builder(){
+static int coib__compile_user_builder(){
 
     CoibSubprocessStatus css = COIB_RUN(COIB_CC, COIB_USER_SRC, "-o", COIB_USER_BIN);
     switch(css.reason){
